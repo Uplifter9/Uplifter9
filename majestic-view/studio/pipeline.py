@@ -61,7 +61,7 @@ def render(project_path,out,allow_paid=False,refresh_media=False):
         if s.get('style',p.get('style'))=='realistic' and not clip and not still: raise ValueError('Realistic style requires a supplied/imported visual; not pretending to generate photorealism')
         if s.get('style',p.get('style'))=='custom' and not clip and not still: raise ValueError('Custom style requires agent-rendered clip or image')
         inputs=[x for x in [clip,still,music,resolve(base,s['voice_file']) if s.get('voice_file') else None,resolve(base,s['word_timestamps']) if s.get('word_timestamps') else None] if x]
-        common={k:v for k,v in p.items() if k!='scenes'}; fingerprint=hashlib.sha256(json.dumps([VERSION,common,s,[digest(x) for x in inputs]],sort_keys=True,ensure_ascii=False).encode()).hexdigest(); seg=work/'segment.mp4'; meta=work/'scene.json'
+        common={k:v for k,v in p.items() if k not in ('scenes','audio','meta')}; fingerprint=hashlib.sha256(json.dumps([VERSION,common,s,[digest(x) for x in inputs]],sort_keys=True,ensure_ascii=False).encode()).hexdigest(); seg=work/'segment.mp4'; meta=work/'scene.json'
         old=json.loads(meta.read_text()) if meta.exists() else {}
         if old.get('fingerprint')==fingerprint and seg.exists() and old.get('sha256')==digest(seg) and not refresh_media:
             result=old; print(f'{sid}: cache hit',flush=True)

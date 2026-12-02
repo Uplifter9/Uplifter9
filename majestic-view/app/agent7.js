@@ -1,0 +1,217 @@
+'use strict';
+/* Majestic View 7 — agent chat UI (RTL). One prompt line at the bottom; the agent produces and edits full videos. */
+const $ = id => document.getElementById(id);
+const S = { mode: 'code', route: 'auto', videoId: null, videoTitle: '', images: [], musicId: null, musicName: '', catalog: null, conn: null, busy: false };
+const STYLE_HE = { title: 'פתיח', aurora: 'כותרת', kinetic: 'קינטי', infographic: 'גרף', listicle: 'רשימה', quote: 'ציטוט', kenburns: 'תמונה', lyrics: 'ליריקה', news: 'מבזק',
+  timeline: 'ציר זמן', compare: 'השוואה', countdown: 'ספירה', illustration: 'איור', process: 'תהליך', cinema3d: 'תלת-ממד', cardboard: 'קרטון', painted: 'ציור' };
+const STAGE_HE = { queued: 'בתור', planning: 'הסוכן מתכנן', media: 'אוסף תמונות ושוטים', audio: 'מכין שמע', rendering: 'מרנדר', quality: 'מיקס סאונד ובדיקת איכות', done: 'מוכן', error: 'שגיאה' };
+const EXAMPLES = ['סרטון הסבר על מחזור המים, דקה, עם קריינות', 'ריל אנרגטי על 5 טיפים לשינה טובה, 30 שניות', 'סרטון מאויר על טיול בהרים בשקיעה, 45 שניות, מוזיקה רגועה',
+  'דוקומנטרי של 10 דקות על תולדות התעופה, עם קריינות', 'אינפוגרפיקה על מכירות השנה\nתסריט: מכירות לפי רבעון: 120, 180, 260, 410. צמיחה של 240%. תודה לצוות!', 'ריאליסטי מתמונות אמיתיות על פריז, דקה, קריינות'];
+
+async function api(path, body, raw) {
+  const opt = body === undefined ? {} : raw ? { method: 'POST', body } : { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) };
+  const r = await fetch(path, opt); const d = await r.json().catch(() => ({ error: 'תשובה לא תקינה מהשרת' }));
+  if (!r.ok || d.error) throw new Error(d.error || 'HTTP ' + r.status); return d;
+}
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+function toast(m) { const t = $('toast'); t.textContent = m; t.classList.add('show'); clearTimeout(t._h); t._h = setTimeout(() => t.classList.remove('show'), 4500); }
+function scrollDown() { const f = $('feed'); requestAnimationFrame(() => f.scrollTop = f.scrollHeight); }
+
+/* ---------- feed ---------- */
+function addMsg(who, html) {
+  $('empty')?.remove();
+  const m = document.createElement('div'); m.className = 'msg ' + who;
+  m.innerHTML = `<div class="bubble">${who === 'ai' ? '<div class="who">✨ הסוכן</div>' : ''}${html}</div>`;
+  $('feed').appendChild(m); scrollDown(); return m.querySelector('.bubble');
+}
+function notesHtml(notes) { return notes && notes.length ? `<div class="chips">${notes.map(n => `<span class="chip">${esc(n)}</span>`).join('')}</div>` : ''; }
+function boardHtml(plan) {
+  if (!plan || !plan.storyboard) return '';
+  const src = { ai: 'תסריט נכתב ע״י מודל AI', script: 'לפי התסריט שלכם', outline: 'שלד כותרות (אין מודל AI מחובר)' }[plan.script_source] || '';
+  return `<div class="hint">🎞️ סטוריבורד: ${plan.scenes} סצנות · ${esc(plan.duration_text)}${plan.chapters > 1 ? ' · ' + plan.chapters + ' פרקים' : ''}${src ? ' · ' + src : ''}</div>
+    <div class="board">${plan.storyboard.slice(0, 80).map((s, i) => `<div class="scene ${s.generative ? 'g' : s.photo ? 'p' : ''}" style="animation-delay:${Math.min(i, 15) * 30}ms"><b>#${i + 1} · ${s.generative ? 'AI' : esc(STYLE_HE[s.style] || s.style)}</b><span>${esc(s.text)}</span></div>`).join('')}</div>`;
+}
+function warnHtml(plan) { return plan && plan.warnings ? plan.warnings.map(w => `<div class="warn ${/לא מחובר|אישור הוצאה/.test(w) ? 'block' : ''}">${esc(w)}</div>`).join('') : ''; }
+function resultHtml(id, s) {
+  const q = (s.report && s.report.qa) || {}; const files = [['final.mp4', '⬇️ MP4'], ['thumbnail.jpg', '🖼️ תמונה ממוזערת'], ['description.txt', '📝 תיאור + פרקים'], ['captions.srt', 'כתוביות'], ['project.json', 'פרויקט']];
+  if ((s.report && s.report.photos || []).some(p => p.state === 'photo')) files.push(['credits.txt', 'קרדיטים לתמונות']);
+  const gen = (s.report && s.report.generative) || []; const fb = gen.filter(g => g.state === 'fallback_code').length;
+  return `<video controls playsinline preload="metadata" src="${esc(s.video)}" poster="/files/${id}/thumbnail.jpg"></video>
+    <div class="stage"><span><bdi dir="ltr">${q.width}×${q.height}</bdi> · ${Math.round(q.actual_seconds || 0)} שניות${s.report && s.report.chapters > 1 ? ' · ' + s.report.chapters + ' פרקים' : ''}</span><span>${fb ? fb + ' סצנות AI נכשלו ורונדרו בקוד' : ''}</span></div>
+    <div class="dl">${files.map(([f, l]) => `<a href="/files/${id}/${f}" download>${l}</a>`).join('')}</div>
+    <div class="hint">✏️ רוצים לשנות? כתבו למטה, למשל: "תקצר את סצנה 2", "מוזיקה אפית", "בלי קריינות", "תעשה את זה 2 דקות", "תעשה הכל ציורי".</div>`;
+}
+function watch(id, bubble, head) {
+  bubble.insertAdjacentHTML('beforeend', `<div class="progress"><div class="bar"><i></i></div><div class="stage"><span class="st">מתחיל…</span><span class="pc">0%</span></div></div>`);
+  const bar = bubble.querySelector('.progress:last-of-type .bar i'), st = bubble.querySelector('.progress:last-of-type .st'), pc = bubble.querySelector('.progress:last-of-type .pc');
+  let shownPlan = !!head; S.busy = true;
+  const t = setInterval(async () => {
+    let s; try { s = await api('/api/jobs/' + id); } catch { return; }
+    const p = Math.max(2, Math.min(100, s.progress || 0)); bar.style.width = p + '%'; pc.textContent = p + '%';
+    let label = STAGE_HE[s.state] || s.state; if (s.chapters_total > 1 && s.state === 'rendering') label += ` · פרק ${s.chapters_done}/${s.chapters_total}`;
+    if (s.scenes_total && s.state === 'rendering') label += ` · ${s.scenes_done}/${s.scenes_total}`; if (s.stage_note && s.state !== 'done') label += ' · ' + s.stage_note;
+    st.textContent = label;
+    if (!shownPlan && s.plan) { shownPlan = true; bubble.querySelector('.progress').insertAdjacentHTML('beforebegin', boardHtml(s.plan)); scrollDown(); }
+    if (s.state === 'done' || s.state === 'error') {
+      clearInterval(t); S.busy = false; bubble.querySelector('.progress:last-of-type').remove();
+      if (s.state === 'error') { bubble.insertAdjacentHTML('beforeend', `<div class="warn block">${esc(s.error || 'שגיאה')}</div>`); }
+      else if (!s.video) { bubble.insertAdjacentHTML('beforeend', `<p>${esc(s.reply || 'אין שינוי')}</p>`); }
+      else { if (s.reply) bubble.insertAdjacentHTML('beforeend', `<p>${esc(s.reply)}</p>`); bubble.insertAdjacentHTML('beforeend', resultHtml(id, s)); setContext(id, s.title); }
+      scrollDown(); $('send').disabled = false;
+    }
+  }, 1300);
+}
+function setContext(id, title) { S.videoId = id; S.videoTitle = title || ''; $('context').classList.toggle('hidden', !id); $('ctxTitle').textContent = title || ''; $('msg').placeholder = id ? 'מה לשנות בסרטון? (או "סרטון חדש")' : 'למשל: סרטון הסבר על מחזור המים, דקה, עם קריינות'; }
+
+async function send(ev) {
+  ev && ev.preventDefault(); const text = $('msg').value.trim(); if (!text) return $('msg').focus();
+  if (S.busy) return toast('הסוכן עדיין עובד על הסרטון — רגע…');
+  if (/^(סרטון חדש|חדש|new video)$/.test(text)) { newChat(); $('msg').value = ''; return; }
+  addMsg('me', esc(text)); $('msg').value = ''; autosize(); $('send').disabled = true;
+  const bubble = addMsg('ai', S.videoId ? '<p>מעדכן את הסרטון…</p>' : '<p>מבין את הבקשה…</p>');
+  try {
+    if (S.videoId) { const j = await api('/api/agent/chat', { message: text, video_id: S.videoId }); bubble.innerHTML = '<div class="who">✨ הסוכן</div><p>עורך את הסרטון ומרנדר רק מה שהשתנה…</p>'; watch(j.id, bubble, true); return; }
+    const o = { mode: S.mode, route: S.route, images: S.images.map(x => x.id) };
+    if ($('length').value.trim()) o.seconds = $('length').value.trim();
+    if (S.mode !== 'code') { o.video_provider = $('provider').value; o.authorized = $('authorized').checked; }
+    if (S.musicId) o.music_id = S.musicId;
+    const j = await api('/api/agent/chat', { message: text, overrides: o, audio_id: S.musicId || undefined });
+    if (j.kind === 'blocked') {
+      bubble.innerHTML = `<div class="who">✨ הסוכן</div>${notesHtml(j.notes)}${boardHtml(j.plan)}${warnHtml(j.plan)}<div class="dl"><a href="#" onclick="showView('connections');return false">פתחו חיבורים</a></div>`;
+      $('send').disabled = false; return;
+    }
+    bubble.innerHTML = `<div class="who">✨ הסוכן</div><p>${j.kind === 'music' ? 'מפיק קליפ מוזיקלי.' : 'הבנתי. בונה סטוריבורד ומפיק סרטון מלא עם סאונד.'}</p>${notesHtml(j.notes)}${j.plan ? boardHtml(j.plan) + warnHtml({ warnings: (j.plan.warnings || []).filter(w => !/לא מחובר|אישור/.test(w)) }) : ''}`;
+    S.images = []; S.musicId = null; renderAtt(); watch(j.id, bubble, !!j.plan);
+  } catch (e) { bubble.innerHTML = `<div class="who">✨ הסוכן</div><div class="warn block">${esc(e.message)}</div>`; $('send').disabled = false; }
+}
+function newChat() { setContext(null); $('feed').innerHTML = ''; $('feed').appendChild(emptyEl.cloneNode(true)); wireEmpty(); }
+
+/* ---------- composer ---------- */
+function autosize() { const t = $('msg'); t.style.height = 'auto'; t.style.height = Math.min(200, t.scrollHeight) + 'px'; }
+function seg(id, key, cb) {
+  $(id).querySelectorAll('button').forEach(b => b.onclick = () => { $(id).querySelectorAll('button').forEach(x => x.classList.toggle('on', x === b)); S[key] = b.dataset.v; cb && cb(); });
+}
+function modeChanged() { const gen = S.mode !== 'code'; $('provider').classList.toggle('hidden', !gen); $('spendWrap').classList.toggle('hidden', !gen); }
+function renderAtt() {
+  $('attachments').innerHTML = S.images.map((x, i) => `<span class="att">🖼️ ${esc(x.name.slice(0, 16))}<button type="button" data-i="${i}">×</button></span>`).join('') + (S.musicId ? `<span class="att">🎵 ${esc(S.musicName.slice(0, 18))}<button type="button" data-m="1">×</button></span>` : '');
+  $('attachments').querySelectorAll('button').forEach(b => b.onclick = () => { if (b.dataset.m) S.musicId = null; else S.images.splice(+b.dataset.i, 1); renderAtt(); });
+}
+async function upload(file, path) { if (file.size > 100e6) throw new Error('קובץ עד 100MB'); const d = await api(path, file, true); return d.audio_id; }
+
+/* ---------- voice ---------- */
+let rec = null, mediaRec = null;
+function mic() {
+  const btn = $('mic'); const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+  if (rec) { rec.stop(); return; } if (mediaRec) { mediaRec.stop(); return; }
+  if (SR) {
+    rec = new SR(); rec.lang = /[a-z]/i.test($('msg').value) && !/[א-ת]/.test($('msg').value) ? 'en-US' : 'he-IL'; rec.interimResults = true; rec.continuous = true;
+    const base = $('msg').value ? $('msg').value + ' ' : ''; let finalText = '';
+    rec.onresult = e => { let interim = ''; for (let i = e.resultIndex; i < e.results.length; i++) { const r = e.results[i]; if (r.isFinal) finalText += r[0].transcript + ' '; else interim += r[0].transcript; } $('msg').value = base + finalText + interim; autosize(); };
+    rec.onend = () => { rec = null; btn.classList.remove('rec'); if ($('msg').value.trim()) toast('הקלטה הסתיימה — בדקו ושלחו'); };
+    rec.onerror = e => { toast('שגיאת מיקרופון: ' + e.error); };
+    rec.start(); btn.classList.add('rec'); toast('מקשיב… לחצו שוב לסיום');
+  } else if (navigator.mediaDevices && window.MediaRecorder) {
+    navigator.mediaDevices.getUserMedia({ audio: true }).then(stream => {
+      const chunks = []; mediaRec = new MediaRecorder(stream); mediaRec.ondataavailable = e => chunks.push(e.data);
+      mediaRec.onstop = async () => { stream.getTracks().forEach(t => t.stop()); btn.classList.remove('rec'); mediaRec = null; toast('מתמלל…');
+        try { const r = await fetch('/api/transcribe', { method: 'POST', body: new Blob(chunks), headers: { 'X-Lang': 'he' } }); const d = await r.json(); if (!r.ok) throw new Error(d.error); $('msg').value += (($('msg').value ? ' ' : '') + d.text); autosize(); } catch (e) { toast(e.message); } };
+      mediaRec.start(); btn.classList.add('rec'); toast('מקליט… לחצו שוב לסיום');
+    }).catch(e => toast('אין גישה למיקרופון: ' + e.message));
+  } else toast('הדפדפן לא תומך בהקלטה');
+}
+
+/* ---------- connections ---------- */
+async function loadConn() {
+  try { S.conn = await api('/api/connections'); } catch (e) { return toast(e.message); }
+  const c = S.conn, llmIds = ['claude', 'openai', 'gemini', 'grok', 'openrouter', 'ollama'];
+  const act = c.llm_active || {}; $('connDot').classList.toggle('ok', !!act.provider);
+  $('llmGrid').innerHTML = c.services.filter(s => s.kind === 'llm').map(s => {
+    const on = act.provider === s.id; const keyOk = s.routes.api;
+    return `<div class="card ${on ? 'active' : ''}" data-id="${s.id}"><h4>${esc(s.name)} ${s.id !== 'ollama' ? `<a href="${esc(s.site)}" target="_blank" rel="noopener">קבלת מפתח ↗</a>` : `<a href="${esc(s.site)}" target="_blank" rel="noopener">הורדה ↗</a>`}</h4>
+      <div class="badges"><span class="badge ${keyOk ? 'ok' : ''}">${s.id === 'ollama' ? 'מקומי, חינם' : keyOk ? '✓ מפתח שמור' : 'אין מפתח'}</span>${on ? '<span class="badge ok">✓ פעיל</span>' : ''}${s.id === 'claude' ? '<span class="badge">גם דרך MCP במנוי</span>' : ''}</div>
+      ${s.can_key ? `<div class="row"><input type="password" placeholder="מפתח API" data-key></div>` : ''}
+      <div class="row"><input placeholder="מודל" value="${esc(on ? act.model : (c.llm_defaults[s.id] || ''))}" data-model><button class="btn" data-act="use">${on ? 'עדכן' : 'הפעל'}</button><button class="btn sec" data-act="test">בדוק</button></div></div>`;
+  }).join('');
+  $('llmGrid').querySelectorAll('.card').forEach(card => card.querySelectorAll('[data-act]').forEach(b => b.onclick = async () => {
+    const id = card.dataset.id, key = card.querySelector('[data-key]'), model = card.querySelector('[data-model]').value.trim();
+    try { if (key && key.value.trim()) { await api('/api/connections/key', { service: id, key: key.value.trim() }); key.value = ''; }
+      const r = await api('/api/connections/llm', { service: id, model, test: b.dataset.act === 'test' });
+      toast(b.dataset.act === 'test' ? (r.ok ? '✓ החיבור עובד' : 'החיבור נכשל: ' + (r.error || '')) : 'המודל הופעל'); loadConn();
+    } catch (e) { toast(e.message); }
+  }));
+  renderSvc(document.querySelector('#filters .on').dataset.k);
+  $('provider').innerHTML = c.services.filter(s => s.kind === 'video' || s.kind === 'image').map(s => `<option value="${s.id}" ${c.video_provider === s.id ? 'selected' : ''}>${esc(s.name)}${Object.values(s.routes).some(Boolean) ? ' ✓' : ''}</option>`).join('');
+}
+function renderSvc(kind) {
+  const c = S.conn; if (!c) return; const he = { browser: 'דפדפן', mcp: 'MCP', api: 'API' };
+  $('svcGrid').innerHTML = c.services.filter(s => s.kind !== 'llm' && (kind === 'all' || s.kind === kind)).map(s => `<div class="card" data-id="${s.id}">
+    <h4>${esc(s.name)}<a href="${esc(s.site)}" target="_blank" rel="noopener">אתר ↗</a></h4>
+    <div class="badges">${Object.entries(s.routes).map(([r, ok]) => `<span class="badge ${ok ? 'ok' : ''}">${ok ? '✓' : '○'} ${he[r]}</span>`).join('')}</div>
+    ${s.warning ? `<div class="warn-s">⚠️ ${esc(s.warning)}</div>` : ''}
+    ${s.can_browser ? `<div class="row"><button class="btn br" data-act="connect">🌐 התחבר בדפדפן</button><button class="btn sec" data-act="check">בדוק חיבור</button></div>` : ''}
+    ${s.can_key ? `<div class="row"><input type="password" placeholder="מפתח API" data-key><button class="btn sec" data-act="key">שמור</button></div>` : ''}
+    ${s.can_mcp ? `<div class="row"><button class="btn sec" data-act="mcp">⚙️ הגדר MCP</button></div>` : ''}</div>`).join('');
+  $('svcGrid').querySelectorAll('.card').forEach(card => card.querySelectorAll('[data-act]').forEach(b => b.onclick = () => svcAction(card.dataset.id, b.dataset.act, card)));
+}
+async function svcAction(id, act, card) {
+  try {
+    if (act === 'connect') { const r = await api('/api/connections/browser', { service: id, action: 'connect' }); toast(r.headless ? 'אין מסך גרפי בשרת — הריצו את האולפן על המחשב שלכם כדי לראות את החלון' : 'נפתח חלון התחברות — היכנסו ואז לחצו "בדוק חיבור"'); }
+    if (act === 'check') { toast('בודק…'); const r = await api('/api/connections/browser', { service: id, action: 'check' }); toast(r.connected ? '✓ מחובר — הסוכן יכול לעבוד בשירות הזה' : 'עדיין לא מחובר. היכנסו בחלון הדפדפן של האולפן.'); loadConn(); }
+    if (act === 'key') { const k = card.querySelector('[data-key]').value.trim(); if (!k) return toast('הדביקו מפתח'); await api('/api/connections/key', { service: id, key: k }); toast('המפתח נשמר'); loadConn(); }
+    if (act === 'mcp') mcpDialog(id);
+  } catch (e) { toast(e.message); }
+}
+function mcpDialog(id) {
+  const f = $('dlgForm');
+  f.innerHTML = `<h3 style="margin-top:0">MCP · ${esc(id)}</h3><p class="sub">הדביקו את פרטי שרת ה-MCP הרשמי של השירות (או שרת שאתם מריצים). שם הכלי ושדה התוצאה — מתוך תיעוד השרת.</p>
+    <div class="row"><input id="mUrl" placeholder="https://.../mcp" style="direction:ltr"></div><br>
+    <div class="row"><input id="mTool" placeholder="שם הכלי (tool)"><input id="mField" placeholder="שדה תוצאה (למשל content.0.text)"></div><br>
+    <div class="row"><select id="mKind"><option value="url">התוצאה היא קישור לקובץ</option><option value="base64">התוצאה היא base64</option></select></div><br>
+    <div class="row"><button class="btn" value="ok" id="mSave">שמור</button><button class="btn sec" value="cancel">ביטול</button><button class="btn sec" id="mDel" type="button">הסר</button></div>`;
+  $('dlg').showModal();
+  $('mSave').onclick = async e => { e.preventDefault(); try { await api('/api/connections/mcp', { service: id, transport: 'http', url: $('mUrl').value.trim(), tool: $('mTool').value.trim(), result_field: $('mField').value.trim(), result_kind: $('mKind').value }); $('dlg').close(); toast('MCP נשמר'); loadConn(); } catch (er) { toast(er.message); } };
+  $('mDel').onclick = async () => { await api('/api/connections/mcp', { service: id, remove: true }); $('dlg').close(); loadConn(); };
+}
+
+/* ---------- library ---------- */
+async function loadLib() {
+  try {
+    const list = (await api('/api/jobs')).filter(j => j.video && j.state === 'done');
+    $('lib').innerHTML = list.length ? list.map(j => `<div class="item" data-id="${j.id}"><img src="/files/${j.id}/thumbnail.jpg" alt="" onerror="this.style.visibility='hidden'"><div>${esc(j.title)}<small>${Math.round((j.report && j.report.qa && j.report.qa.actual_seconds) || 0)} שניות</small></div></div>`).join('') : '<p class="sub">עוד אין הפקות.</p>';
+    $('lib').querySelectorAll('.item').forEach(el => el.onclick = async () => { const s = await api('/api/jobs/' + el.dataset.id); showView('agent'); $('empty')?.remove(); const b = addMsg('ai', `<p>${esc(s.title)}</p>`); b.insertAdjacentHTML('beforeend', resultHtml(el.dataset.id, s)); setContext(el.dataset.id, s.title); });
+  } catch (e) { toast(e.message); }
+}
+
+/* ---------- views & wiring ---------- */
+function showView(v) {
+  document.querySelectorAll('.view').forEach(x => x.classList.toggle('on', x.id === 'view-' + v));
+  document.querySelectorAll('.tab[data-view]').forEach(x => x.classList.toggle('on', x.dataset.view === v));
+  if (v === 'connections') loadConn(); if (v === 'library') loadLib();
+}
+window.showView = showView;
+let emptyEl;
+function wireEmpty() {
+  const ex = document.querySelector('#feed #examples'), ty = document.querySelector('#feed #types'); if (!ex) return;
+  ex.innerHTML = EXAMPLES.map((e, i) => `<button type="button" data-i="${i}">${esc(e.split('\n')[0])}</button>`).join('');
+  ex.querySelectorAll('button').forEach(b => b.onclick = () => { $('msg').value = EXAMPLES[b.dataset.i]; autosize(); $('msg').focus(); });
+  if (S.catalog) { ty.innerHTML = S.catalog.formats.map(f => `<button type="button" data-n="${esc(f.name)}" title="${esc(f.desc)}">${f.icon} ${esc(f.name)}</button>`).join(''); ty.querySelectorAll('button').forEach(b => b.onclick = () => { $('msg').value = b.dataset.n + ' על '; autosize(); $('msg').focus(); }); }
+}
+document.addEventListener('DOMContentLoaded', async () => {
+  emptyEl = $('empty').cloneNode(true);
+  try { S.catalog = await api('/api/formats'); } catch { }
+  wireEmpty();
+  seg('modeSeg', 'mode', modeChanged); seg('routeSeg', 'route', () => api('/api/connections/prefs', { default_route: S.route }).catch(() => { }));
+  $('composer').onsubmit = send; $('msg').addEventListener('input', autosize);
+  $('msg').addEventListener('keydown', e => { if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); send(); } });
+  $('mic').onclick = mic; $('newChat').onclick = newChat; $('ctxNew').onclick = e => { e.preventDefault(); newChat(); };
+  $('provider').onchange = () => api('/api/connections/prefs', { video_provider: $('provider').value }).catch(() => { });
+  $('attach').onchange = async e => {
+    for (const f of e.target.files) { try { if (f.type.startsWith('audio')) { S.musicId = await upload(f, '/api/upload'); S.musicName = f.name; } else { S.images.push({ id: await upload(f, '/api/upload-visual'), name: f.name }); } } catch (er) { toast(er.message); } }
+    e.target.value = ''; renderAtt();
+  };
+  document.querySelectorAll('.tab[data-view]').forEach(t => t.onclick = () => showView(t.dataset.view));
+  $('filters').querySelectorAll('button').forEach(b => b.onclick = () => { $('filters').querySelectorAll('button').forEach(x => x.classList.toggle('on', x === b)); renderSvc(b.dataset.k); });
+  loadConn();
+  try { const c = await api('/api/connections'); S.route = c.default_route || 'auto'; $('routeSeg').querySelectorAll('button').forEach(b => b.classList.toggle('on', b.dataset.v === S.route)); } catch { }
+  if ('serviceWorker' in navigator) navigator.serviceWorker.register('/sw.js').catch(() => { });
+});

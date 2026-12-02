@@ -12,11 +12,19 @@ from studio import audio_lab as lab
 from studio.balances import balances
 from studio.quality import plan as quality_plan
 from studio import extensions as ext
-from studio import stock, clip_import, agent, formats, prompt_agent, longform
+from studio import stock, clip_import, agent, formats, prompt_agent, longform, connections, editor, extras
+from studio.browser_agent import AGENT as BROWSER, installed as browser_installed, has_display
+connections.load_into_env()
 WORK=Path(os.getenv('MV_WORKSPACE',str(ROOT/'workspace'))).resolve(); WORK.mkdir(parents=True,exist_ok=True)
 CONFIG=Path(os.getenv('MV_ROUTES',str(ROOT/'providers/routes.local.json'))); jobs={}; lock=threading.Lock(); gate=threading.Semaphore(1)
 
-def routes(): return json.loads(CONFIG.read_text()) if CONFIG.is_file() else {}
+def routes():
+    """providers/routes.local.json + MCP servers saved from the connections screen."""
+    base=json.loads(CONFIG.read_text()) if CONFIG.is_file() else {}
+    from studio import connections
+    for sid,st in connections.get().get('services',{}).items():
+        if st.get('mcp',{}).get('enabled'): base.setdefault(sid,{})['mcp']={**st['mcp'],'type':'mcp'}
+    return base
 def status(jid,**v):
     with lock:
         next_status={**jobs[jid],**v};json_write(WORK/jid/'status.json',next_status);jobs[jid]=next_status
@@ -81,13 +89,20 @@ def prompt_settings(body):
         if not re.fullmatch('[a-f0-9]{32}',str(uid)) or not (WORK/'uploads'/uid).is_file():raise ValueError('תמונה לא תקינה')
         imgs.append(str(WORK/'uploads'/uid))
     o={**o,'images':imgs}
-    for k,allowed in (('format',formats.FORMATS),('mode',formats.MODES),('theme',formats.THEMES_HE),('video_provider',formats.VIDEO_PROVIDERS)):
+    for k,allowed in (('format',formats.FORMATS),('mode',formats.MODES),('theme',formats.THEMES_HE)):
         if o.get(k) and o[k] not in allowed:raise ValueError('Invalid '+k)
     if o.get('ratio') and o['ratio'] not in ('9:16','16:9','1:1','4:5'):raise ValueError('Invalid ratio')
     if o.get('resolution') and int(o['resolution']) not in (360,480,720,1080,2160):raise ValueError('Invalid resolution')
-    if o.get('voice') and o['voice'] not in ('none','local','elevenlabs','cartesia'):raise ValueError('Invalid voice')
+    if o.get('voice') and o['voice'] not in ('none','auto','edge','local','elevenlabs','cartesia'):raise ValueError('Invalid voice')
     if o.get('route') and o['route'] not in ('auto','mcp','browser','api'):raise ValueError('Invalid route')
-    if o.get('seconds') and not 3<=float(o['seconds'])<=prompt_agent.MAX_SECONDS:raise ValueError('אורך 3 שניות עד 3 שעות')
+    if o.get('seconds'):
+        sec=prompt_agent.parse_duration(str(o['seconds']))[0]
+        if not sec or sec<3:raise ValueError('אורך לא תקין — כתבו למשל 45 שניות, 3 דקות, 1:30:00')
+        o['seconds']=sec
+    if o.get('music_id'):
+        if not re.fullmatch('[a-f0-9]{32}',str(o['music_id'])) or not (WORK/'uploads'/o['music_id']).is_file():raise ValueError('קובץ מוזיקה לא תקין')
+        o['music_file']=str(WORK/'uploads'/o['music_id'])
+    if o.get('video_provider') and o['video_provider'] not in connections.SERVICES and o['video_provider'] not in formats.VIDEO_PROVIDERS:raise ValueError('Invalid provider')
     if not 0<=int(o.get('max_generations',12))<=500:raise ValueError('Invalid generation cap')
     s,notes=prompt_agent.parse(body['prompt'],o)
     if o.get('director') and not s['script']:
@@ -98,20 +113,45 @@ def prompt_settings(body):
         s['script']=prompt_agent.extract_script('תסריט: '+d['narration']);notes.append('תסריט: נכתב ע״י AI Director')
     return s,notes
 
+def produce(jid,project,s,out,plan=None):
+    """Shared by new videos and chat edits: photos -> generative shots -> render -> sound -> extras."""
+    log=lambda m:status(jid,stage_note=str(m)[:200])
+    status(jid,state='media',progress=12)
+    photo_report=longform.acquire_photos(project,out,log)
+    gen_report=[]
+    if any(sc.get('generate') for sc in project['scenes']):
+        route=agent.choose(routes(),s.get('video_provider','veo'),s.get('route','auto')); status(jid,state='media',progress=15,route=route)
+        gen_report=longform.acquire_generative(project,out,routes(),route,s.get('authorized') is True,log)
+    def prog(stage,chapters_done,chapters_total):status(jid,state=stage,progress=20+int(70*chapters_done/max(1,chapters_total)),chapters_done=chapters_done,chapters_total=chapters_total)
+    rep=longform.render_project(project,out,allow_paid=s.get('authorized') is True,progress=prog)
+    rep['generative']=gen_report; rep['photos']=photo_report
+    try:extras.thumbnail(out/'final.mp4',out,rep.get('timeline',[]));extras.description(project,rep,out)
+    except Exception as e:rep['extras_error']=str(e)[:200]
+    json_write(out/'report.json',rep); json_write(out/'agent_settings.json',{k:v for k,v in s.items() if k not in ('images',)})
+    status(jid,state='done',progress=100,report=rep,video=f'/files/{jid}/final.mp4?v={int(__import__("time").time())}',captions=f'/files/{jid}/captions.srt',thumbnail=f'/files/{jid}/thumbnail.jpg',plan=plan or jobs[jid].get('plan'))
+
 def run_prompt_job(jid,s):
     out=WORK/jid
     with gate:
         try:
-            project,plan=prompt_agent.build(s,routes()); status(jid,state='planning',progress=8,plan=plan)
-            gen_report=[]
-            if plan['generative_scenes']:
-                route=agent.choose(routes(),s['video_provider'],s['route']); status(jid,state='media',progress=15,route=route)
-                gen_report=longform.acquire_generative(project,out,routes(),route,s['authorized'])
-                status(jid,generative=gen_report)
-            def prog(stage,chapters_done,chapters_total):status(jid,state=stage,progress=20+int(70*chapters_done/max(1,chapters_total)),chapters_done=chapters_done,chapters_total=chapters_total)
-            rep=longform.render_project(project,out,allow_paid=s['authorized'],progress=prog)
-            rep['generative']=gen_report; json_write(out/'report.json',rep)
-            status(jid,state='done',progress=100,report=rep,video=f'/files/{jid}/final.mp4',captions=f'/files/{jid}/captions.srt')
+            status(jid,state='planning',progress=4)
+            project,plan=prompt_agent.build(s,routes(),use_llm=True,log=lambda m:status(jid,stage_note=m))
+            status(jid,state='planning',progress=10,plan=plan)
+            produce(jid,project,s,out,plan)
+        except Exception as e:status(jid,state='error',error=str(e)[:600])
+
+def run_edit_job(jid,instruction):
+    out=WORK/jid
+    with gate:
+        try:
+            project=json.loads((out/'project.json').read_text(encoding='utf-8')); s=json.loads((out/'agent_settings.json').read_text(encoding='utf-8')) if (out/'agent_settings.json').exists() else {}
+            reply,changes=editor.edit(project,instruction)
+            if not changes:status(jid,state='done',progress=100,reply=reply);return
+            n=len(list(out.glob('final_v*.mp4')))+1
+            if (out/'final.mp4').exists():shutil.copyfile(out/'final.mp4',out/f'final_v{n}.mp4')
+            status(jid,state='planning',progress=6,reply=reply,edits=(jobs[jid].get('edits') or [])+[{'text':instruction,'reply':reply}])
+            produce(jid,project,s,out)
+            status(jid,reply=reply)
         except Exception as e:status(jid,state='error',error=str(e)[:600])
 
 def run_job(jid,p):
@@ -191,9 +231,14 @@ class Handler(BaseHTTPRequestHandler):
         if not self.local():return self.j({'error':'Local origin required'},403)
         if path=='/api/agent/catalog':return self.j(agent.catalog(routes()))
         if path=='/api/formats':return self.j(formats.public_catalog())
+        if path=='/api/connections':
+            from studio import llm
+            data=connections.summary(BROWSER.status()); p_,m_=llm.active()
+            data.update(llm_active={'provider':p_,'model':m_},browser={'installed':browser_installed(),'display':has_display()},llm_defaults=llm.DEFAULT_MODELS)
+            return self.j(data)
         if path=='/fonts/Rubik-Variable.ttf':return self.send_bytes((ROOT/'studio/fonts/Rubik-Variable.ttf').read_bytes(),'font/ttf')
         if path=='/':return self.send_bytes((ROOT/'app/index.html').read_bytes(),'text/html; charset=utf-8')
-        if path in ('/manifest.webmanifest','/sw.js','/icon-192.png','/icon-512.png','/extras.js','/media-library.js','/agent.js','/free.html','/offline.html','/tutorial.mp4','/classic.html','/studio6.js','/studio6.css'):
+        if path in ('/manifest.webmanifest','/sw.js','/icon-192.png','/icon-512.png','/extras.js','/media-library.js','/agent.js','/free.html','/offline.html','/tutorial.mp4','/classic.html','/studio6.js','/studio6.css','/planner.html','/agent7.js','/agent7.css'):
             f=ROOT/'app'/path[1:]
             if f.is_file():
                 if path=='/tutorial.mp4':
@@ -214,7 +259,7 @@ class Handler(BaseHTTPRequestHandler):
             if re.fullmatch('[a-f0-9]{32}',jid) and f.is_file():return self.j(json.loads(f.read_text()))
         if path.startswith('/files/'):
             parts=path.split('/');
-            if len(parts)==4 and re.fullmatch('[a-f0-9]{32}',parts[2]) and parts[3] in ('final.mp4','hook.mp4','reel.mp4','creative.json','project.json','report.json','captions.srt','render.log','vocals.wav','drums.wav','bass.wav','other.wav','guitar.wav','piano.wav','mix.wav','song.wav','notes.mid','edited.mid','generated.wav','soundtrack.wav','analysis.json','agent.mp4','agent.wav'):
+            if len(parts)==4 and re.fullmatch('[a-f0-9]{32}',parts[2]) and parts[3] in ('final.mp4','hook.mp4','reel.mp4','creative.json','project.json','report.json','captions.srt','render.log','vocals.wav','drums.wav','bass.wav','other.wav','guitar.wav','piano.wav','mix.wav','song.wav','notes.mid','edited.mid','generated.wav','soundtrack.wav','analysis.json','agent.mp4','agent.wav','thumbnail.jpg','description.txt','credits.txt','music.wav'):
                 f=WORK/parts[2]/parts[3]
                 if f.is_file():
                     size=f.stat().st_size; start,end=0,size-1; code=200; rg=self.headers.get('Range','')
@@ -237,6 +282,87 @@ class Handler(BaseHTTPRequestHandler):
         if not self.local():return self.j({'error':'Local origin required'},403)
         try:
             length=int(self.headers.get('Content-Length',0));path=urlsplit(self.path).path
+            if path.startswith('/api/connections/'):
+                if not 0<length<20000:raise ValueError('Invalid request')
+                b=json.loads(self.rfile.read(length)); svc=b.get('service')
+                if path=='/api/connections/key':
+                    if b.get('remove'):connections.remove_secret(svc)
+                    else:connections.set_secret(svc,b.get('key',''))
+                    return self.j({'ok':True})
+                if path=='/api/connections/llm':
+                    from studio import llm
+                    if svc not in llm.DEFAULT_MODELS:raise ValueError('מודל לא מוכר')
+                    model=str(b.get('model') or llm.DEFAULT_MODELS[svc])[:120]
+                    if not re.fullmatch(r'[A-Za-z0-9._:/@-]+',model):raise ValueError('שם מודל לא תקין')
+                    connections.update(llm={'provider':svc,'model':model})
+                    if b.get('test'):
+                        try:ok=llm.test(svc,model)
+                        except Exception as e:return self.j({'ok':False,'error':str(e)[:300]})
+                        return self.j({'ok':ok})
+                    return self.j({'ok':True})
+                if path=='/api/connections/mcp':
+                    if svc not in connections.SERVICES:raise ValueError('שירות לא מוכר')
+                    if b.get('remove'):connections.set_service(svc,mcp={});return self.j({'ok':True})
+                    spec={'enabled':True,'transport':b.get('transport','http'),'tool':str(b.get('tool','')).strip(),'result_field':str(b.get('result_field','')).strip() or 'content.0.text','result_kind':b.get('result_kind','url'),
+                          'arguments':b.get('arguments') if isinstance(b.get('arguments'),dict) else {'prompt':'${prompt}'}}
+                    if not re.fullmatch(r'[A-Za-z0-9_.-]{1,80}',spec['tool']):raise ValueError('שם כלי MCP לא תקין')
+                    if spec['transport']=='http':
+                        u=urlsplit(str(b.get('url','')))
+                        if u.scheme!='https' or not u.hostname:raise ValueError('כתובת MCP חייבת להיות https')
+                        spec.update(url=u.geturl(),allowed_hosts=[u.hostname]+[h for h in b.get('allowed_hosts',[]) if isinstance(h,str)][:5])
+                    else:
+                        if not b.get('command') or not isinstance(b.get('args',[]),list):raise ValueError('נדרשת פקודה')
+                        spec.update(command=str(b['command']),args=[str(a) for a in b.get('args',[])][:20],allowed_hosts=[h for h in b.get('allowed_hosts',[]) if isinstance(h,str)][:5])
+                    connections.set_service(svc,mcp=spec);return self.j({'ok':True})
+                if path=='/api/connections/browser':
+                    if svc not in connections.SERVICES or 'browser' not in connections.SERVICES[svc]['routes']:raise ValueError('לשירות הזה אין חיבור דפדפן')
+                    if not browser_installed():raise ValueError('התקינו: pip install playwright && python -m playwright install chromium')
+                    act=b.get('action','connect')
+                    if act=='connect':return self.j(BROWSER.connect(svc))
+                    if act=='check':return self.j(BROWSER.check(svc))
+                    if act=='disconnect':connections.set_service(svc,browser_connected=False);return self.j({'ok':True})
+                    raise ValueError('Invalid action')
+                if path=='/api/connections/prefs':
+                    ch={}
+                    if b.get('default_route') in ('auto','mcp','browser','api'):ch['default_route']=b['default_route']
+                    if b.get('video_provider') in connections.SERVICES:ch['video_provider']=b['video_provider']
+                    connections.update(**ch);return self.j({'ok':True})
+                raise ValueError('Invalid request')
+            if path=='/api/agent/chat':
+                if not 0<length<200000:raise ValueError('Invalid request')
+                body=json.loads(self.rfile.read(length)); vid=body.get('video_id'); msg=str(body.get('message','')).strip()
+                if not msg:raise ValueError('כתבו או הקליטו הודעה לסוכן')
+                if vid:
+                    if not re.fullmatch('[a-f0-9]{32}',vid) or not (WORK/vid/'project.json').is_file():raise ValueError('הסרטון לא נמצא')
+                    if jobs.get(vid,{}).get('state') not in (None,'done','error'):raise ValueError('הסרטון עדיין בהפקה — חכו שיסתיים')
+                    jobs.setdefault(vid,json.loads((WORK/vid/'status.json').read_text()))
+                    status(vid,state='queued',progress=0,error=None,reply=None);threading.Thread(target=run_edit_job,args=(vid,msg),daemon=True).start()
+                    return self.j({**jobs[vid],'kind':'edit'},202)
+                prefs=connections.get(); o=body.get('overrides') or {}
+                o.setdefault('route',prefs.get('default_route','auto'))
+                if prefs.get('video_provider'):o.setdefault('default_provider',prefs['video_provider'])
+                s_,notes=prompt_settings({'prompt':msg,'overrides':o})
+                if s_['format']=='music':
+                    p={'topic':s_['topic'],'mode':'music','style':'cinema3d','ratio':s_['ratio'],'resolution':min(1080,s_['resolution']),'seconds':min(600,s_['seconds']),'fps':24,'language':s_['language'],'voice':'none','captions':False,'music':True,
+                       'source':'suno' if s_['music_source']=='suno' else ('upload' if body.get('audio_id') else 'local'),'audio_id':body.get('audio_id'),'route':s_['route'],'authorized':s_['authorized']}
+                    if p['audio_id'] and (not re.fullmatch('[a-f0-9]{32}',p['audio_id']) or not (WORK/'uploads'/p['audio_id']).is_file()):raise ValueError('Invalid audio upload')
+                    p,decisions=agent.plan(routes(),p,'production')
+                    jid=uuid.uuid4().hex;(WORK/jid).mkdir();jobs[jid]={'id':jid,'title':s_['topic'],'state':'queued','progress':0,'notes':notes,'kind':'music'};status(jid);threading.Thread(target=run_job,args=(jid,p),daemon=True).start();return self.j(jobs[jid],202)
+                project,plan=prompt_agent.build(s_,routes())
+                if not plan['can_render']:return self.j({'kind':'blocked','notes':notes,'plan':plan},200)
+                jid=uuid.uuid4().hex;(WORK/jid).mkdir();jobs[jid]={'id':jid,'title':s_['topic'],'state':'queued','progress':0,'notes':notes,'plan':plan,'kind':'new','request':msg[:500]};status(jid)
+                threading.Thread(target=run_prompt_job,args=(jid,s_),daemon=True).start();return self.j(jobs[jid],202)
+            if path=='/api/transcribe':
+                if not 0<length<=30_000_000:raise ValueError('הקלטה עד 30MB')
+                f=WORK/'uploads'/('rec_'+uuid.uuid4().hex);f.parent.mkdir(exist_ok=True);f.write_bytes(self.rfile.read(length))
+                try:
+                    from faster_whisper import WhisperModel
+                except ImportError:raise ValueError('תמלול בשרת דורש faster-whisper (pip install faster-whisper). בכרום אפשר להשתמש בזיהוי הדיבור של הדפדפן.')
+                global _whisper
+                try:_whisper
+                except NameError:_whisper=WhisperModel(os.getenv('MV_WHISPER_MODEL','small'),device='cpu',compute_type='int8')
+                segs,info=_whisper.transcribe(str(f),language=None if self.headers.get('X-Lang')=='auto' else (self.headers.get('X-Lang') or 'he'))
+                text=' '.join(x.text.strip() for x in segs);f.unlink(missing_ok=True);return self.j({'text':text,'language':info.language})
             if path in ('/api/prompt/plan','/api/prompt/render'):
                 if not 0<length<200000:raise ValueError('Invalid request')
                 body=json.loads(self.rfile.read(length)); s,notes=prompt_settings(body)

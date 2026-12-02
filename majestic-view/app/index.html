@@ -2,148 +2,106 @@
 <html lang="he" dir="rtl">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<meta name="theme-color" content="#0b0b1a">
-<title>Majestic View 6 · אולפן וידאו עם סוכן</title>
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,interactive-widget=resizes-content">
+<meta name="theme-color" content="#08081a">
+<title>Majestic View · סוכן וידאו</title>
 <link rel="manifest" href="/manifest.webmanifest">
 <link rel="icon" href="/icon-192.png">
-<link rel="stylesheet" href="/studio6.css">
+<link rel="stylesheet" href="/agent7.css">
 </head>
 <body>
-<div class="aurora" aria-hidden="true"><i></i><i></i><i></i><i></i></div>
-<div class="grain" aria-hidden="true"></div>
+<div class="aurora" aria-hidden="true"><i></i><i></i><i></i></div>
 
 <header class="top">
-  <a class="brand" href="/"><span class="logo">MV</span><span><b>MAJESTIC VIEW</b><small>אולפן וידאו 6.0</small></span></a>
-  <nav>
-    <a href="#types">סוגי סרטונים</a>
-    <a href="#connections">חיבורים</a>
-    <a href="#jobs">ההפקות שלי</a>
-    <a href="/classic.html">אולפן מתקדם</a>
-    <a href="/free.html">רינדור בדפדפן</a>
+  <a class="brand" href="/"><span class="logo">MV</span><b>MAJESTIC VIEW</b></a>
+  <nav class="tabs" role="tablist">
+    <button class="tab on" data-view="agent" role="tab">סוכן</button>
+    <button class="tab" data-view="connections" role="tab">חיבורים <span class="dot" id="connDot"></span></button>
+    <button class="tab" data-view="library" role="tab">ההפקות שלי</button>
+    <a class="tab" href="/classic.html">אולפן מלא</a>
   </nav>
-  <span class="engine" id="engine"><i></i><span>בודק מנוע…</span></span>
+  <button class="ghost-btn" id="newChat" title="סרטון חדש">＋ חדש</button>
 </header>
 
-<main>
-  <section class="hero">
-    <p class="eyebrow reveal">קוד · משולב · גנרטיבי — הכל משורה אחת</p>
-    <h1 class="reveal">מה נפיק <span class="grad">היום?</span></h1>
-    <p class="lead reveal">כתבו במשפט אחד מה אתם רוצים. הסוכן יבין את סוג הסרטון, האורך, היחס והמצב, יבנה לוח תכנון — ואתם מאשרים.</p>
-
-    <form class="prompt reveal" id="promptForm" autocomplete="off">
-      <div class="prompt-box">
-        <textarea id="prompt" rows="2" maxlength="60000" aria-label="תארו את הסרטון" placeholder=""></textarea>
-        <div class="prompt-actions">
-          <label class="icon-btn" title="צרפו תמונות (למצגת או לרקע)">
-            <input type="file" id="images" accept="image/*" multiple hidden>
-            <svg viewBox="0 0 24 24"><path d="M21 15V5a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10"/><circle cx="8.5" cy="8.5" r="1.5"/><path d="m21 15-5-5L5 21"/><path d="M19 17v6M16 20h6"/></svg>
-          </label>
-          <label class="icon-btn" title="צרפו שיר (לקליפ מוזיקלי)">
-            <input type="file" id="audio" accept="audio/*" hidden>
-            <svg viewBox="0 0 24 24"><path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/></svg>
-          </label>
-          <button class="go" id="planBtn" type="submit" aria-label="תכנן">
-            <span>תכנן</span>
-            <svg viewBox="0 0 24 24"><path d="M5 12h14M12 5l-7 7 7 7"/></svg>
-          </button>
-        </div>
-      </div>
-      <div class="attachments" id="attachments"></div>
+<!-- ============ AGENT ============ -->
+<main id="view-agent" class="view on">
+  <section class="feed" id="feed" aria-live="polite">
+    <div class="empty" id="empty">
+      <h1>מה נפיק <span class="grad">היום?</span></h1>
+      <p>כתבו או הקליטו מה אתם רוצים — הסוכן יבנה סטוריבורד, יפיק סרטון מלא עם מוזיקה, קול ואפקטים, ואפשר לתקן אותו כאן בצ'אט.</p>
       <div class="examples" id="examples"></div>
-    </form>
-  </section>
-
-  <section class="plan hidden" id="planCard" aria-live="polite">
-    <div class="card glass">
-      <div class="card-head">
-        <h2>התוכנית של הסוכן</h2>
-        <span class="pill" id="planSummary"></span>
-      </div>
-      <div class="chips" id="notes"></div>
-
-      <div class="controls">
-        <div class="control">
-          <span class="label">מצב הפקה</span>
-          <div class="segmented" id="modeSeg" role="radiogroup">
-            <button type="button" data-mode="code" role="radio"><b>קוד</b><small>חינם, מקומי</small></button>
-            <button type="button" data-mode="hybrid" role="radio"><b>משולב</b><small>קוד + AI</small></button>
-            <button type="button" data-mode="generative" role="radio"><b>גנרטיבי</b><small>הכל מ-AI</small></button>
-            <span class="thumb"></span>
-          </div>
-        </div>
-        <label class="control"><span class="label">סוג</span><select id="fmtSel"></select></label>
-        <label class="control"><span class="label">אורך</span><select id="lenSel">
-          <option value="">לפי הפרומפט</option><option value="15">15 שניות</option><option value="30">30 שניות</option><option value="60">דקה</option><option value="120">2 דקות</option><option value="300">5 דקות</option><option value="600">10 דקות</option><option value="1200">20 דקות</option><option value="1800">חצי שעה</option><option value="3600">שעה</option><option value="7200">שעתיים</option></select></label>
-        <label class="control"><span class="label">יחס</span><select id="ratioSel"><option value="">לפי הפרומפט</option><option value="16:9">16:9 אופקי</option><option value="9:16">9:16 אנכי</option><option value="1:1">1:1 ריבועי</option><option value="4:5">4:5 פוסט</option></select></label>
-        <label class="control"><span class="label">קריינות</span><select id="voiceSel"><option value="">לפי הפרומפט</option><option value="none">ללא</option><option value="local">קול מקומי</option><option value="elevenlabs">ElevenLabs</option><option value="cartesia">Cartesia</option></select></label>
-        <label class="control"><span class="label">ערכת צבע</span><select id="themeSel"><option value="">אוטומטי</option></select></label>
-        <label class="control"><span class="label">איכות</span><select id="resSel"><option value="">אוטומטי</option><option value="360">360p טיוטה</option><option value="480">480p</option><option value="720">720p</option><option value="1080">1080p</option><option value="2160">4K</option></select></label>
-      </div>
-
-      <div class="gen hidden" id="genBox">
-        <label class="control"><span class="label">ספק וידאו AI</span><select id="provSel"></select></label>
-        <label class="control"><span class="label">ערוץ חיבור</span><select id="routeSel"><option value="auto">אוטומטי: MCP ← דפדפן ← API</option><option value="mcp">MCP</option><option value="browser">דפדפן</option><option value="api">API</option></select></label>
-        <label class="control"><span class="label">אחוז סצנות AI</span><input type="range" id="pctRange" min="10" max="100" step="5" value="40"><output id="pctOut">40%</output></label>
-        <label class="control"><span class="label">מקסימום בקשות</span><input type="number" id="capInput" min="0" max="500" value="12"></label>
-        <label class="consent"><input type="checkbox" id="authorized"><span>אני מאשר/ת שימוש בקרדיטים אצל הספקים שנבחרו. אין שליחה חוזרת אוטומטית.</span></label>
-      </div>
-      <label class="consent small"><input type="checkbox" id="director"><span>כתיבת תסריט מלא ע״י AI Director (דורש הגדרת API והרשאה)</span></label>
-
-      <div class="warnings" id="warnings"></div>
-      <div class="storyboard" id="storyboard"></div>
-
-      <div class="card-foot">
-        <button class="ghost" type="button" id="editBtn">חזרה לעריכה</button>
-        <button class="primary" type="button" id="renderBtn"><span>צור סרטון</span><i class="spark"></i></button>
-      </div>
+      <div class="types" id="types"></div>
     </div>
   </section>
 
-  <section class="job hidden" id="jobCard" aria-live="polite">
-    <div class="card glass">
-      <div class="progress-wrap">
-        <svg class="ring" viewBox="0 0 120 120"><circle cx="60" cy="60" r="52"/><circle class="bar" id="ringBar" cx="60" cy="60" r="52"/></svg>
-        <div class="pct" id="jobPct">0%</div>
+  <form class="composer" id="composer" autocomplete="off">
+    <div class="chips-row">
+      <div class="seg" id="modeSeg" title="איך לייצר את הוויזואל">
+        <button type="button" data-v="code" class="on">קוד</button>
+        <button type="button" data-v="hybrid">משולב</button>
+        <button type="button" data-v="generative">גנרטיבי</button>
       </div>
-      <div class="job-text"><h2 id="jobTitle">מפיק…</h2><p id="jobStage">ממתין בתור</p><div class="steps" id="jobSteps"></div></div>
-      <div class="result hidden" id="result">
-        <video id="player" controls playsinline preload="metadata"></video>
-        <div class="downloads" id="downloads"></div>
+      <div class="seg" id="routeSeg" title="דרך החיבור לשירותי AI">
+        <button type="button" data-v="auto" class="on">אוטומטי</button>
+        <button type="button" data-v="mcp">MCP</button>
+        <button type="button" data-v="api">API</button>
+        <button type="button" data-v="browser">דפדפן</button>
       </div>
+      <label class="len"><span>אורך</span><input id="length" placeholder="לפי הבקשה" list="lenList" aria-label="אורך הסרטון"></label>
+      <datalist id="lenList"><option value="15 שניות"><option value="30 שניות"><option value="דקה"><option value="3 דקות"><option value="10 דקות"><option value="חצי שעה"><option value="שעה"><option value="שעתיים"></datalist>
+      <select id="provider" class="hidden" aria-label="ספק וידאו"></select>
+      <label class="spend hidden" id="spendWrap"><input type="checkbox" id="authorized"> אישור הוצאת קרדיטים</label>
     </div>
-  </section>
-
-  <section id="types">
-    <h2 class="section-title reveal">סוגי סרטונים</h2>
-    <p class="section-sub reveal">בחרו סוג כדי להתחיל, או פשוט כתבו — הסוכן יזהה לבד.</p>
-    <div class="grid" id="typeGrid"></div>
-  </section>
-
-  <section class="modes reveal">
-    <div class="mode-card"><span>⌨️</span><h3>קוד בלבד</h3><p>גרפיקה בתנועה, טיפוגרפיה קינטית, תרשימים ותלת-ממד — מרונדרים מקומית ב-Python ו-FFmpeg. חינם וללא מגבלה.</p></div>
-    <div class="mode-card"><span>🧬</span><h3>משולב</h3><p>הקוד מפיק כותרות, נתונים וטקסט; שוטים קולנועיים נוצרים אצל ספק AI דרך MCP, דפדפן או API — רק לסצנות שנבחרו.</p></div>
-    <div class="mode-card"><span>✨</span><h3>גנרטיבי בלבד</h3><p>כל סצנה נוצרת אצל הספק; האולפן מחבר, מוסיף קריינות, מוזיקה וכתוביות, ובודק את התוצאה.</p></div>
-    <div class="mode-card"><span>📚</span><h3>סרטונים ארוכים</h3><p>עד 3 שעות: חלוקה אוטומטית לפרקים, רינדור מקבילי, מטמון לכל סצנה וסימוני פרקים בקובץ.</p></div>
-  </section>
-
-  <section id="connections">
-    <h2 class="section-title reveal">מרכז חיבורים</h2>
-    <p class="section-sub reveal">סטטוס אמיתי לכל ספק. ספק נחשב "מוכן" רק כשהוגדר ב־<code>providers/routes.local.json</code> עם פרטי חיבור רשמיים.</p>
-    <div class="providers" id="providers"></div>
-  </section>
-
-  <section id="jobs">
-    <h2 class="section-title reveal">ההפקות שלי</h2>
-    <div class="jobs" id="jobList"></div>
-  </section>
+    <div class="input-row">
+      <label class="icon" title="צרפו תמונות או שיר"><input type="file" id="attach" accept="image/*,audio/*" multiple hidden>
+        <svg viewBox="0 0 24 24"><path d="m21.4 11.6-9.2 9.2a6 6 0 0 1-8.5-8.5l9.2-9.2a4 4 0 0 1 5.7 5.7l-9.2 9.2a2 2 0 0 1-2.8-2.8l8.5-8.5"/></svg></label>
+      <textarea id="msg" rows="1" placeholder="למשל: סרטון הסבר על מחזור המים, דקה, עם קריינות" aria-label="הודעה לסוכן"></textarea>
+      <button type="button" class="icon mic" id="mic" title="הקלטה קולית" aria-label="הקלטה קולית">
+        <svg viewBox="0 0 24 24"><rect x="9" y="2" width="6" height="12" rx="3"/><path d="M5 10a7 7 0 0 0 14 0M12 17v5"/></svg></button>
+      <button class="send" id="send" aria-label="שלח"><svg viewBox="0 0 24 24"><path d="M5 12h14M12 5l-7 7 7 7"/></svg></button>
+    </div>
+    <div class="attachments" id="attachments"></div>
+    <div class="context hidden" id="context">✏️ עורכים את: <b id="ctxTitle"></b> — כתבו מה לשנות, או <a href="#" id="ctxNew">סרטון חדש</a></div>
+  </form>
 </main>
 
-<footer>
-  <p>Majestic View 6 · שרת מקומי למשתמש יחיד — אין לחשוף לאינטרנט ללא אימות. גופן Rubik ברישיון SIL OFL.</p>
-</footer>
+<!-- ============ CONNECTIONS ============ -->
+<main id="view-connections" class="view">
+  <div class="page">
+    <h2>חיבורים</h2>
+    <p class="sub">מחברים פעם אחת — זה נשמר. מפתחות נשמרים רק במחשב שלכם (providers/secrets.local.json) ואינם נשלחים לדפדפן.</p>
 
+    <section class="block">
+      <h3>🧠 מודל בינה מלאכותית <small>כותב תסריט וסטוריבורד, מבין תיקונים ומוביל את הדפדפן האוטונומי</small></h3>
+      <div class="grid" id="llmGrid"></div>
+      <details class="faq"><summary>זה עולה כסף? אפשר להשתמש במנוי שכבר יש לי?</summary>
+        <ul>
+          <li><b>מנוי (ChatGPT Plus, Claude Pro, Gemini Advanced, SuperGrok) אינו כולל API.</b> שימוש ב-API מחויב בנפרד אצל כל ספק, לפי שימוש.</li>
+          <li><b>חינם לגמרי:</b> Ollama — מודל שרץ על המחשב שלכם (מתקינים מ-ollama.com, למשל <code>ollama pull llama3.1</code>), ובוחרים כאן Ollama.</li>
+          <li><b>שכבה חינמית:</b> Gemini — מפתח מ-Google AI Studio כולל מכסה חינמית מוגבלת.</li>
+          <li><b>להשתמש במנוי Claude בלי API:</b> מחברים את שרת ה-MCP של האולפן ל-Claude Desktop או ל-Claude Code (<code>python scripts/mcp_server.py</code>). אז Claude במנוי שלכם כותב את התסריט ושולח לאולפן — בלי מפתח.</li>
+          <li>בלי שום מודל: הסוכן המובנה עדיין מבין את הבקשה ומפיק, אבל בלי לכתוב תוכן חדש (שלד כותרות או התסריט שלכם).</li>
+        </ul></details>
+    </section>
+
+    <section class="block">
+      <h3>🎬 שירותי יצירה <small>וידאו, תמונות, מוזיקה וקול — דרך דפדפן אוטונומי, MCP או API</small></h3>
+      <div class="filters" id="filters">
+        <button class="on" data-k="all">הכל</button><button data-k="video">וידאו</button><button data-k="image">תמונות</button><button data-k="music">מוזיקה</button><button data-k="voice">קול</button><button data-k="stock">סטוק</button>
+      </div>
+      <div class="grid" id="svcGrid"></div>
+      <p class="note">🌐 <b>דפדפן אוטונומי:</b> "התחבר" פותח את דף הכניסה של השירות בחלון הדפדפן של האולפן. נכנסים (גם עם Google), ולוחצים "בדוק חיבור". מאז הסוכן יכול לעבוד באתר לבד: מקליד פרומפט, מפעיל יצירה, מחכה ומוריד. הוא לא מקליד סיסמאות, לא לוחץ על תשלום או שדרוג, ועוצר כשיש CAPTCHA. Google עשויה לחסום כניסה מדפדפן אוטומטי — אז נכנסים עם אימייל וסיסמה של השירות.</p>
+    </section>
+  </div>
+</main>
+
+<!-- ============ LIBRARY ============ -->
+<main id="view-library" class="view">
+  <div class="page"><h2>ההפקות שלי</h2><div class="lib" id="lib"></div></div>
+</main>
+
+<dialog id="dlg"><form method="dialog" id="dlgForm"></form></dialog>
 <div class="toast" id="toast" role="status"></div>
-<script src="/studio6.js" defer></script>
+<script src="/agent7.js" defer></script>
 </body>
 </html>
