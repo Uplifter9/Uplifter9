@@ -3,5 +3,5 @@
 - Optional blank appendix (title only).
 - BiDi toggle for Hebrew titles, real pt->px sizing, DOCX RTL.
 
-## Majestic View Universal Studio
-סטודיו וידאו/מוזיקה מקומי נמצא בתיקייה [`majestic-view/`](majestic-view/) — ראו `majestic-view/TEST_REPORT_V4_1.md`.
+## Majestic View 6 — אולפן וידאו עם סוכן
+אולפן מקומי להפקת סרטונים משורת פרומפט אחת בעברית (קוד / משולב / גנרטיבי, עד 3 שעות), נמצא בתיקייה [`majestic-view/`](majestic-view/). ראו `majestic-view/README.md`.

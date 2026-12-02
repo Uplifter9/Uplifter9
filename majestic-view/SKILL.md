@@ -2,7 +2,7 @@
 name: majestic-view-studio
 description: Create, edit, render and verify short or long videos, animated explainers, music visualizers, documentary reels and cinematic scenes using a code-first production engine, multilingual narration, and authorized media from local files, API, MCP or browser. Use when asked to produce actual MP4 video, animation, captions, storyboards, voiceovers or reusable video pipelines; not for a text-only script unless requested.
 metadata:
-  version: "5.0.0"
+  version: "6.0.0"
   language: multilingual
 ---
 
@@ -63,3 +63,12 @@ Read `VERSION_4_HE.md`. Use the existing scene pipeline, `/api/upload-video`, Pe
 - שרת MCP: `python scripts/mcp_server.py` (stdio), כשהשרת המקומי פעיל. כלים: agent_catalog, agent_plan, studio_submit, studio_job, studio_readiness, studio_credits, studio_search_stock, וכן כלי הרינדור, MIDI, המיקס וההפרדה הקיימים. אין צורך לחשוף את פורט השרת לאינטרנט.
 - APK ניסיוני: רינדור מקומי, קישורי ספקים בדפדפן ומעבר לשרת HTTPS של האולפן. הוא אינו כולל שרת Python או מנוע MCP מקומי. לשימוש מרחוק נדרש שרת מורשה עם אימות, TLS ובקרת גישה; אין לחשוף ישירות את השרת המקומי כפי שהוא.
 - אין חיבור חי לספקים בלי הרשאות. מסלולי Meta AI, Suno ושירותים אחרים עשויים להיות זמינים רק בחלק מהצינורות; אין להמציא כתובת או סכמת כלי. הקרדיטים אינם מוצגים כנתוני אמת ללא קריאה מאומתת.
+
+
+## גרסה 6 — סוכן פרומפט, סוגי סרטונים, מצבים וסרטונים ארוכים
+קראו את `VERSION_6_HE.md`.
+- התחילו מ-`prompt_plan` (MCP) או מ-`POST /api/prompt/plan` עם בקשת המשתמש כפי שנכתבה. הציגו למשתמש את מה שזוהה ואת לוח התכנון לפני רינדור. כשאתם כותבים תסריט, שימו אותו אחרי `תסריט:`, משפט לכל סצנה, עם מספרים אמיתיים בלבד כדי שיהפכו לגרפים.
+- מצב `code` הוא ברירת המחדל וחינמי. `hybrid` ו-`generative` רק עם ערוץ ספק מוגדר (MCP ← דפדפן ← API) ואישור הוצאה מפורש מהמשתמש (`overrides.authorized=true`). אין לשלוח שוב בקשה לספק אחרי כשל או timeout. סצנה שנכשלה מרונדרת בקוד ומדווחת — אל תציגו אותה כגנרטיבית.
+- סרטונים ארוכים (עד 3 שעות) מחולקים לפרקים ומרונדרים במקביל. תיקון סצנה מרנדר רק אותה (מטמון).
+- סגנונות קוד חדשים: aurora, kinetic, infographic, listicle, quote, title, kenburns, lyrics, news, timeline, compare, countdown. גרפים מציגים רק ערכים שסופקו.
+- אמתו את התוצר: `report.json` (qa), ffprobe, כתוביות, וגיליון פריימים לבדיקת עברית מימין לשמאל.

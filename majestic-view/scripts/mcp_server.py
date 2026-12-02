@@ -2,7 +2,10 @@
 import json, os, sys
 from pathlib import Path
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]))
-from mcp.server.fastmcp import FastMCP
+try:
+    from mcp.server.fastmcp import FastMCP          # MCP Python SDK 1.x
+except ModuleNotFoundError:
+    from mcp.server.mcpserver import MCPServer as FastMCP   # SDK 2.x rename
 from studio.pipeline import make_plan,render
 from studio.core import safe_name
 mcp=FastMCP('universal-ai-video-studio')
@@ -92,4 +95,20 @@ def studio_search_stock(query:str)->list:
     """Search authorized stock-video provider, if configured."""
     from urllib.parse import urlencode
     return backend('/api/stock/search?'+urlencode({'q':query}))
+@mcp.tool()
+def video_types()->dict:
+    """List the studio's video types (formats), production modes (code / hybrid / generative), colour themes and AI video providers."""
+    return backend('/api/formats')
+@mcp.tool()
+def prompt_plan(prompt:str,overrides:dict|None=None)->dict:
+    """Turn one free-text request (Hebrew or English) into a production plan: detected type, length, ratio, mode,
+    storyboard, chapters for long videos and blocking warnings. Nothing is rendered or charged.
+    For a full script, put it after 'תסריט:' / 'script:' in the prompt. overrides may set format, seconds, ratio,
+    mode, voice, theme, resolution, video_provider, route (auto|mcp|browser|api), generated_percent, max_generations."""
+    return backend('/api/prompt/plan',{'prompt':prompt,'overrides':overrides or {}})
+@mcp.tool()
+def prompt_render(prompt:str,overrides:dict|None=None)->dict:
+    """Start rendering the plan for this prompt; returns a job id for studio_job. Hybrid/generative modes or external
+    voices need overrides.authorized=true, given only after the user explicitly approved spending credits."""
+    return backend('/api/prompt/render',{'prompt':prompt,'overrides':overrides or {}})
 if __name__=='__main__': mcp.run(transport='stdio')
