@@ -36,7 +36,7 @@ function resultHtml(id, s) {
   const q = (s.report && s.report.qa) || {}; const files = [['final.mp4', '⬇️ MP4'], ['thumbnail.jpg', '🖼️ תמונה ממוזערת'], ['description.txt', '📝 תיאור + פרקים'], ['captions.srt', 'כתוביות'], ['project.json', 'פרויקט']];
   if ((s.report && s.report.photos || []).some(p => p.state === 'photo')) files.push(['credits.txt', 'קרדיטים לתמונות']);
   const gen = (s.report && s.report.generative) || []; const fb = gen.filter(g => g.state === 'fallback_code').length;
-  return `<video controls playsinline preload="metadata" src="${esc(s.video)}" poster="/files/${id}/thumbnail.jpg"></video>
+  return `<video controls playsinline preload="metadata" src="${esc(s.video)}" ${s.thumbnail ? `poster="${esc(s.thumbnail)}"` : ''}></video>
     <div class="stage"><span><bdi dir="ltr">${q.width}×${q.height}</bdi> · ${Math.round(q.actual_seconds || 0)} שניות${s.report && s.report.chapters > 1 ? ' · ' + s.report.chapters + ' פרקים' : ''}</span><span>${fb ? fb + ' סצנות AI נכשלו ורונדרו בקוד' : ''}</span></div>
     <div class="dl">${files.map(([f, l]) => `<a href="/files/${id}/${f}" download>${l}</a>`).join('')}</div>
     <div class="hint">✏️ רוצים לשנות? כתבו למטה, למשל: "תקצר את סצנה 2", "מוזיקה אפית", "בלי קריינות", "תעשה את זה 2 דקות", "תעשה הכל ציורי".</div>`;
@@ -177,7 +177,7 @@ function mcpDialog(id) {
 async function loadLib() {
   try {
     const list = (await api('/api/jobs')).filter(j => j.video && j.state === 'done');
-    $('lib').innerHTML = list.length ? list.map(j => `<div class="item" data-id="${j.id}"><img src="/files/${j.id}/thumbnail.jpg" alt="" onerror="this.style.visibility='hidden'"><div>${esc(j.title)}<small>${Math.round((j.report && j.report.qa && j.report.qa.actual_seconds) || 0)} שניות</small></div></div>`).join('') : '<p class="sub">עוד אין הפקות.</p>';
+    $('lib').innerHTML = list.length ? list.map(j => `<div class="item" data-id="${j.id}">${j.thumbnail ? `<img src="${esc(j.thumbnail)}" alt="">` : `<video src="${esc(j.video)}#t=1" muted preload="metadata"></video>`}<div>${esc(j.title)}<small>${Math.round((j.report && j.report.qa && j.report.qa.actual_seconds) || 0)} שניות</small></div></div>`).join('') : '<p class="sub">עוד אין הפקות.</p>';
     $('lib').querySelectorAll('.item').forEach(el => el.onclick = async () => { const s = await api('/api/jobs/' + el.dataset.id); showView('agent'); $('empty')?.remove(); const b = addMsg('ai', `<p>${esc(s.title)}</p>`); b.insertAdjacentHTML('beforeend', resultHtml(el.dataset.id, s)); setContext(el.dataset.id, s.title); });
   } catch (e) { toast(e.message); }
 }

@@ -131,7 +131,7 @@ textarea::placeholder{color:#7d82ab}
 .lib{display:grid;grid-template-columns:repeat(auto-fill,minmax(240px,1fr));gap:12px;margin-top:14px}
 .item{border:1px solid var(--line);border-radius:16px;overflow:hidden;background:rgba(255,255,255,.04);cursor:pointer;transition:.25s var(--ease)}
 .item:hover{transform:translateY(-3px);border-color:rgba(124,77,255,.5)}
-.item img{width:100%;aspect-ratio:16/9;object-fit:cover;display:block;background:#111}
+.item img,.item video{width:100%;aspect-ratio:16/9;object-fit:cover;display:block;background:#111;margin:0;border-radius:0;box-shadow:none;max-height:none}
 .item div{padding:10px;font-size:14px}.item small{color:var(--mute);display:block}
 dialog{border:1px solid var(--line);border-radius:18px;background:#14142e;color:var(--ink);max-width:min(560px,92vw)}
 dialog::backdrop{background:rgba(0,0,0,.6)}
