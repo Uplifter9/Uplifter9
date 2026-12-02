@@ -27,6 +27,7 @@ def json_write(p,obj):
 def clock(t):
     ms=round(max(t,0)*1000); h,ms=divmod(ms,3600000); m,ms=divmod(ms,60000); s,ms=divmod(ms,1000); return f'{h:02}:{m:02}:{s:02},{ms:03}'
 
+STYLES=['explainer','cardboard','painted','3d','cinema3d','realistic','music','custom','aurora','kinetic','infographic','listicle','quote','title','kenburns','lyrics','news','timeline','compare','countdown']
 def validate(p):
     if not isinstance(p,dict): raise ValueError('Project must be an object')
     if not isinstance(p.get('scenes'),list) or not p['scenes']: raise ValueError('scenes must be a nonempty list')
@@ -39,7 +40,7 @@ def validate(p):
         sid=safe_name(s.get('id',f's{i+1:03}'))
         if sid in ids: raise ValueError('Duplicate scene id')
         ids.add(sid)
-        if s.get('style',p.get('style','explainer')) not in ['explainer','cardboard','painted','3d','cinema3d','realistic','music','custom']: raise ValueError('Unknown style')
+        if s.get('style',p.get('style','explainer')) not in STYLES: raise ValueError('Unknown style')
         d=s.get('duration_seconds',6)
         if not isinstance(d,(int,float)) or not math.isfinite(d) or not 0.25<=d<=300: raise ValueError('Scene duration must be 0.25–300 seconds')
         if not isinstance(s.get('narration',''),str) or len(s.get('narration',''))>12000: raise ValueError('Invalid narration; split text into scenes')

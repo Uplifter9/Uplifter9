@@ -12,7 +12,7 @@ from studio import audio_lab as lab
 from studio.balances import balances
 from studio.quality import plan as quality_plan
 from studio import extensions as ext
-from studio import stock, clip_import, agent
+from studio import stock, clip_import, agent, formats, prompt_agent, longform
 WORK=Path(os.getenv('MV_WORKSPACE',str(ROOT/'workspace'))).resolve(); WORK.mkdir(parents=True,exist_ok=True)
 CONFIG=Path(os.getenv('MV_ROUTES',str(ROOT/'providers/routes.local.json'))); jobs={}; lock=threading.Lock(); gate=threading.Semaphore(1)
 
@@ -69,6 +69,49 @@ def extension_task(jid,p):
                 else:ext.avatar_local(source('audio_id'),out)
                 files=['final.mp4']
             status(jid,state='done',progress=100,lab_files=files,analysis=info,video=f'/files/{jid}/final.mp4' if 'final.mp4' in files else None)
+        except Exception as e:status(jid,state='error',error=str(e)[:600])
+
+def prompt_settings(body):
+    """Parse a prompt-bar request into agent settings; validate uploads and optional AI Director."""
+    if not isinstance(body.get('prompt'),str):raise ValueError('כתבו מה תרצו ליצור')
+    o=body.get('overrides') or {}
+    if not isinstance(o,dict):raise ValueError('Invalid overrides')
+    imgs=[]
+    for uid in o.get('images',[])[:200]:
+        if not re.fullmatch('[a-f0-9]{32}',str(uid)) or not (WORK/'uploads'/uid).is_file():raise ValueError('תמונה לא תקינה')
+        imgs.append(str(WORK/'uploads'/uid))
+    o={**o,'images':imgs}
+    for k,allowed in (('format',formats.FORMATS),('mode',formats.MODES),('theme',formats.THEMES_HE),('video_provider',formats.VIDEO_PROVIDERS)):
+        if o.get(k) and o[k] not in allowed:raise ValueError('Invalid '+k)
+    if o.get('ratio') and o['ratio'] not in ('9:16','16:9','1:1','4:5'):raise ValueError('Invalid ratio')
+    if o.get('resolution') and int(o['resolution']) not in (360,480,720,1080,2160):raise ValueError('Invalid resolution')
+    if o.get('voice') and o['voice'] not in ('none','local','elevenlabs','cartesia'):raise ValueError('Invalid voice')
+    if o.get('route') and o['route'] not in ('auto','mcp','browser','api'):raise ValueError('Invalid route')
+    if o.get('seconds') and not 3<=float(o['seconds'])<=prompt_agent.MAX_SECONDS:raise ValueError('אורך 3 שניות עד 3 שעות')
+    if not 0<=int(o.get('max_generations',12))<=500:raise ValueError('Invalid generation cap')
+    s,notes=prompt_agent.parse(body['prompt'],o)
+    if o.get('director') and not s['script']:
+        cfg=routes().get('director',{})
+        if not cfg.get('enabled'):raise ValueError('AI Director לא מוגדר (providers/routes.local.json)')
+        from studio.director import direct
+        d=direct(cfg,'video',s['topic'],s['format'],s['language'],s['seconds'],s['authorized'])
+        s['script']=prompt_agent.extract_script('תסריט: '+d['narration']);notes.append('תסריט: נכתב ע״י AI Director')
+    return s,notes
+
+def run_prompt_job(jid,s):
+    out=WORK/jid
+    with gate:
+        try:
+            project,plan=prompt_agent.build(s,routes()); status(jid,state='planning',progress=8,plan=plan)
+            gen_report=[]
+            if plan['generative_scenes']:
+                route=agent.choose(routes(),s['video_provider'],s['route']); status(jid,state='media',progress=15,route=route)
+                gen_report=longform.acquire_generative(project,out,routes(),route,s['authorized'])
+                status(jid,generative=gen_report)
+            def prog(stage,chapters_done,chapters_total):status(jid,state=stage,progress=20+int(70*chapters_done/max(1,chapters_total)),chapters_done=chapters_done,chapters_total=chapters_total)
+            rep=longform.render_project(project,out,allow_paid=s['authorized'],progress=prog)
+            rep['generative']=gen_report; json_write(out/'report.json',rep)
+            status(jid,state='done',progress=100,report=rep,video=f'/files/{jid}/final.mp4',captions=f'/files/{jid}/captions.srt')
         except Exception as e:status(jid,state='error',error=str(e)[:600])
 
 def run_job(jid,p):
@@ -147,8 +190,10 @@ class Handler(BaseHTTPRequestHandler):
         path=urlsplit(self.path).path
         if not self.local():return self.j({'error':'Local origin required'},403)
         if path=='/api/agent/catalog':return self.j(agent.catalog(routes()))
+        if path=='/api/formats':return self.j(formats.public_catalog())
+        if path=='/fonts/Rubik-Variable.ttf':return self.send_bytes((ROOT/'studio/fonts/Rubik-Variable.ttf').read_bytes(),'font/ttf')
         if path=='/':return self.send_bytes((ROOT/'app/index.html').read_bytes(),'text/html; charset=utf-8')
-        if path in ('/manifest.webmanifest','/sw.js','/icon-192.png','/icon-512.png','/extras.js','/media-library.js','/agent.js','/free.html','/offline.html','/tutorial.mp4'):
+        if path in ('/manifest.webmanifest','/sw.js','/icon-192.png','/icon-512.png','/extras.js','/media-library.js','/agent.js','/free.html','/offline.html','/tutorial.mp4','/classic.html','/studio6.js','/studio6.css'):
             f=ROOT/'app'/path[1:]
             if f.is_file():
                 if path=='/tutorial.mp4':
@@ -192,6 +237,19 @@ class Handler(BaseHTTPRequestHandler):
         if not self.local():return self.j({'error':'Local origin required'},403)
         try:
             length=int(self.headers.get('Content-Length',0));path=urlsplit(self.path).path
+            if path in ('/api/prompt/plan','/api/prompt/render'):
+                if not 0<length<200000:raise ValueError('Invalid request')
+                body=json.loads(self.rfile.read(length)); s,notes=prompt_settings(body)
+                if path=='/api/prompt/plan':
+                    project,plan=prompt_agent.build(s,routes()); return self.j({'settings':{k:v for k,v in s.items() if k not in ('script','images')},'notes':notes,'plan':plan})
+                if s['format']=='music':
+                    p={'topic':s['topic'],'mode':'music','style':'cinema3d','ratio':s['ratio'],'resolution':s['resolution'] if s['resolution']<=1080 else 1080,'seconds':min(600,s['seconds']),'fps':24,'language':s['language'],'voice':'none','captions':False,'music':True,'source':'suno' if s['music_source']=='suno' else ('upload' if body.get('audio_id') else 'local'),'audio_id':body.get('audio_id'),'route':s['route'],'authorized':s['authorized']}
+                    if p['audio_id'] and (not re.fullmatch('[a-f0-9]{32}',p['audio_id']) or not (WORK/'uploads'/p['audio_id']).is_file()):raise ValueError('Invalid audio upload')
+                    p,decisions=agent.plan(routes(),p,'production')
+                    jid=uuid.uuid4().hex;(WORK/jid).mkdir();jobs[jid]={'id':jid,'title':s['topic'],'state':'queued','progress':0,'decisions':decisions,'notes':notes};status(jid);threading.Thread(target=run_job,args=(jid,p),daemon=True).start();return self.j(jobs[jid],202)
+                project,plan=prompt_agent.build(s,routes())
+                if not plan['can_render']:raise ValueError(' '.join(w for w in plan['warnings'] if 'לא מחובר' in w or 'אישור הוצאה' in w))
+                jid=uuid.uuid4().hex;(WORK/jid).mkdir();jobs[jid]={'id':jid,'title':s['topic'],'state':'queued','progress':0,'notes':notes,'plan':plan};status(jid);threading.Thread(target=run_prompt_job,args=(jid,s),daemon=True).start();return self.j(jobs[jid],202)
             if path in ('/api/agent/plan','/api/agent/discover','/api/agent/asset'):
                 if not 0<length<65536:raise ValueError('Invalid request')
                 p=json.loads(self.rfile.read(length))

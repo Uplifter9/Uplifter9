@@ -5,7 +5,7 @@ from .voice import synthesize
 from .visual import render_frames,frame_fn
 from .media import acquire
 
-VERSION='4.0.1'
+VERSION='6.0.0'
 def make_plan(project):
     validate(project); w,h=dims(project)
     return {'resolution':[w,h],'fps':project.get('fps',30),'estimated_seconds':sum(s.get('duration_seconds',6) for s in project['scenes']),'scenes':[{'id':s.get('id',f's{i+1:03}'),'style':s.get('style',project.get('style','explainer')),'media':bool(s.get('media') or s.get('clip') or s.get('image')),'voice':s.get('voice',{}).get('provider',project.get('voice',{}).get('provider','none'))} for i,s in enumerate(project['scenes'])]}
@@ -78,7 +78,7 @@ def render(project_path,out,allow_paid=False,refresh_media=False):
             vis=work/'visual.mp4'
             if clip: normalize_clip(clip,s,w,h,fps,seconds,vis)
             else:
-                render_frames(s,p,w,h,fps,seconds,vis,still,music or voice); frame_fn(s,p,w,h,still)(seconds*.5,seconds).save(work/'preview.jpg',quality=88)
+                sw={**s,'_words':words,'duration_seconds':seconds}; render_frames(sw,p,w,h,fps,seconds,vis,still,music or voice); frame_fn(sw,p,w,h,still)(seconds*.5,seconds).save(work/'preview.jpg',quality=88)
             mix(vis,voice,music,s,seconds,seg)
             ff('-ss',str(seconds*.5),'-i',seg,'-frames:v','1',work/'preview.jpg')
             result={'fingerprint':fingerprint,'id':sid,'seconds':seconds,'words':words,'timing':timing,'voice_seconds':voice_d,'sha256':digest(seg)}; json_write(meta,result); print(f'{sid}: rendered {seconds:.2f}s ({timing})',flush=True)
@@ -94,7 +94,9 @@ def render(project_path,out,allow_paid=False,refresh_media=False):
     if p.get('burn_captions',True) and cues:
         # Use cwd-local fixed filename to avoid filter-string injection through project paths.
         import subprocess
-        filt=f"subtitles=captions.srt:force_style='FontName=DejaVu Sans,FontSize=19,PrimaryColour=&H00FFFFFF,OutlineColour=&H00131820,BorderStyle=1,Outline=2,Shadow=0,Alignment=2,MarginV=22,Encoding=-1'"
+        fdir=out/'fonts'; fdir.mkdir(exist_ok=True)
+        for fnt in (Path(__file__).with_name('fonts')).glob('*.ttf'): shutil.copyfile(fnt,fdir/fnt.name)
+        filt=f"subtitles=captions.srt:fontsdir=fonts:force_style='FontName=Rubik,Bold=1,FontSize=19,PrimaryColour=&H00FFFFFF,OutlineColour=&H00131820,BorderStyle=1,Outline=2,Shadow=0,Alignment=2,MarginV=22,Encoding=-1'"
         r=subprocess.run(['ffmpeg','-hide_banner','-loglevel','error','-y','-i','master.mp4','-vf',filt,'-c:v','libx264','-preset','fast','-crf','19','-threads','2','-c:a','copy','-movflags','+faststart','final.mp4'],cwd=out,capture_output=True)
         if r.returncode: raise RuntimeError(r.stderr.decode(errors='replace')[-2000:])
     else: shutil.copyfile(raw,final)

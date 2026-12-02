@@ -21,6 +21,8 @@ def wrap(draw,text,f,width):
 
 def frame_fn(s,p,w,h,still=None,energy=None):
     style=s.get('style',p.get('style','explainer'));
+    from .motion import MOTION_STYLES, make as motion_make
+    if style in MOTION_STYLES: return motion_make(style,s,p,w,h,still,energy)
     if style=='cinema3d' and not still:
         from .cinema import cinematic_frame
         return cinematic_frame(s,p,w,h,energy)
@@ -90,7 +92,7 @@ def frame_fn(s,p,w,h,still=None,energy=None):
 
 def render_frames(scene,project,w,h,fps,seconds,target,still=None,audio=None):
     energy=None
-    if audio and scene.get('style',project.get('style')) in ('music','cinema3d'):
+    if audio and scene.get('style',project.get('style')) in ('music','cinema3d','lyrics','aurora','title','kinetic'):
         from .sound import envelope
         raw_energy=envelope(audio); energy=lambda t:raw_energy(t+float(scene.get('audio_offset',0)))
     draw=frame_fn(scene,project,w,h,still,energy); n=round(seconds*fps)
