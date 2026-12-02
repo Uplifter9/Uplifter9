@@ -1,4 +1,8 @@
 # Install in compatible Python 3.10/3.11 environment; model weights may download.
+# Verified 2026-12-02 on Python 3.11 CPU: demucs 4.0.1 (htdemucs/_6s/_ft) + basic-pitch (TensorFlow backend).
 -r requirements.txt
 demucs>=4,<5
 basic-pitch>=0.4,<1
+# basic-pitch's TensorFlow build is compiled against NumPy 1.x and imports pkg_resources.
+numpy>=1.26,<2
+setuptools<81

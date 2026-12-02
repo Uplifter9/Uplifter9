@@ -33,3 +33,4 @@ majestic-view/android/.gradle/
 majestic-view/android/build/
 majestic-view/android/app/build/
 majestic-view/android/local.properties
+majestic-view/dist/*.zip

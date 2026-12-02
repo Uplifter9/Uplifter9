@@ -11,7 +11,7 @@ from .voice import synthesize
 def readiness():
     root=Path(os.getenv('TORCH_HOME',str(Path.home()/'.cache/torch')))/'hub/checkpoints'
     models={p.name:p.stat().st_size for p in root.glob('*.th') if p.is_file()}
-    return {'demucs_installed':importlib.util.find_spec('demucs') is not None,'demucs_checkpoints':models,'htdemucs_cached':models.get('955717e8-8726e21a.th',0)>100000000,'basic_pitch':importlib.util.find_spec('basic_pitch') is not None,'blender':bool(shutil.which('blender')),'musetalk_configured':bool(os.getenv('MV_MUSETALK_ROOT')),'mcp_installed':importlib.util.find_spec('mcp') is not None,'ffmpeg':bool(shutil.which('ffmpeg'))}
+    return {'demucs_installed':importlib.util.find_spec('demucs') is not None,'demucs_checkpoints':models,'htdemucs_cached':models.get('955717e8-8726e21a.th',0)>80000000,'basic_pitch':importlib.util.find_spec('basic_pitch') is not None,'blender':bool(shutil.which('blender')),'musetalk_configured':bool(os.getenv('MV_MUSETALK_ROOT')),'mcp_installed':importlib.util.find_spec('mcp') is not None,'ffmpeg':bool(shutil.which('ffmpeg'))}
 
 def visual_features(src):
     info=probe(src); v=next(s for s in info['streams'] if s['codec_type']=='video')
