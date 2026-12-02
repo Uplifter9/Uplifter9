@@ -12,7 +12,7 @@ from studio import audio_lab as lab
 from studio.balances import balances
 from studio.quality import plan as quality_plan
 from studio import extensions as ext
-from studio import stock, clip_import
+from studio import stock, clip_import, agent
 WORK=Path(os.getenv('MV_WORKSPACE',str(ROOT/'workspace'))).resolve(); WORK.mkdir(parents=True,exist_ok=True)
 CONFIG=Path(os.getenv('MV_ROUTES',str(ROOT/'providers/routes.local.json'))); jobs={}; lock=threading.Lock(); gate=threading.Semaphore(1)
 
@@ -116,6 +116,25 @@ def run_job(jid,p):
             report=json.loads((out/'report.json').read_text());status(jid,state='done',progress=100,report=report,video=f'/files/{jid}/final.mp4',hook=f'/files/{jid}/hook.mp4' if mode=='music' else None,reel=f'/files/{jid}/reel.mp4' if mode=='music' else None,song=f'/files/{jid}/song.wav' if mode=='music' else None)
         except Exception as e: status(jid,state='error',error=str(e)[:600])
 
+def agent_asset_task(jid,p):
+    out=WORK/jid
+    with gate:
+        try:
+            status(jid,state='media',progress=20)
+            from studio.core import ff
+            from studio.extensions import generate_audio
+            provider=p['provider'];kind=p.get('kind','video');duration=p.get('seconds',5)
+            if kind in ('speech','music') and provider in ('elevenlabs','cartesia','elevenlabs_music','cartesia_music','suno'):
+                generate_audio(provider.removesuffix('_music'),p['route'],kind,p['prompt'],out,out/'agent.wav',routes(),True,duration,p.get('language','en'));name='agent.wav'
+            else:
+                raw=provider_media(routes(),provider,p['route'],{'prompt':p['prompt'],'title':p['prompt'][:80],'duration':duration,'ratio':p.get('ratio','16:9')},out/'asset.media',True)
+                streams=probe(raw)['streams'];name='agent.mp4' if any(x['codec_type']=='video' for x in streams) else 'agent.wav'
+                if name.endswith('mp4'):ff('-i',raw,'-c:v','libx264','-threads','2','-pix_fmt','yuv420p','-c:a','aac','-movflags','+faststart',out/name)
+                else:ff('-i',raw,'-vn','-c:a','pcm_s16le',out/name)
+            uid=uuid.uuid4().hex;(WORK/'uploads').mkdir(exist_ok=True);shutil.copyfile(out/name,WORK/'uploads'/uid)
+            status(jid,state='done',progress=100,lab_files=[name],upload_id=uid,asset_kind='video' if name.endswith('mp4') else 'audio')
+        except Exception as e:status(jid,state='error',error=str(e)[:500]+'; not retried automatically.')
+
 class Handler(BaseHTTPRequestHandler):
     def send_bytes(self,data,typ='application/json',code=200):
         self.send_response(code);self.send_header('Content-Type',typ);self.send_header('Content-Length',str(len(data)));self.send_header('Cache-Control','no-store');self.end_headers();self.wfile.write(data)
@@ -127,8 +146,9 @@ class Handler(BaseHTTPRequestHandler):
     def do_GET(self):
         path=urlsplit(self.path).path
         if not self.local():return self.j({'error':'Local origin required'},403)
+        if path=='/api/agent/catalog':return self.j(agent.catalog(routes()))
         if path=='/':return self.send_bytes((ROOT/'app/index.html').read_bytes(),'text/html; charset=utf-8')
-        if path in ('/manifest.webmanifest','/sw.js','/icon-192.png','/icon-512.png','/extras.js','/media-library.js','/free.html','/offline.html','/tutorial.mp4'):
+        if path in ('/manifest.webmanifest','/sw.js','/icon-192.png','/icon-512.png','/extras.js','/media-library.js','/agent.js','/free.html','/offline.html','/tutorial.mp4'):
             f=ROOT/'app'/path[1:]
             if f.is_file():
                 if path=='/tutorial.mp4':
@@ -149,7 +169,7 @@ class Handler(BaseHTTPRequestHandler):
             if re.fullmatch('[a-f0-9]{32}',jid) and f.is_file():return self.j(json.loads(f.read_text()))
         if path.startswith('/files/'):
             parts=path.split('/');
-            if len(parts)==4 and re.fullmatch('[a-f0-9]{32}',parts[2]) and parts[3] in ('final.mp4','hook.mp4','reel.mp4','creative.json','project.json','report.json','captions.srt','render.log','vocals.wav','drums.wav','bass.wav','other.wav','guitar.wav','piano.wav','mix.wav','song.wav','notes.mid','edited.mid','generated.wav','soundtrack.wav','analysis.json'):
+            if len(parts)==4 and re.fullmatch('[a-f0-9]{32}',parts[2]) and parts[3] in ('final.mp4','hook.mp4','reel.mp4','creative.json','project.json','report.json','captions.srt','render.log','vocals.wav','drums.wav','bass.wav','other.wav','guitar.wav','piano.wav','mix.wav','song.wav','notes.mid','edited.mid','generated.wav','soundtrack.wav','analysis.json','agent.mp4','agent.wav'):
                 f=WORK/parts[2]/parts[3]
                 if f.is_file():
                     size=f.stat().st_size; start,end=0,size-1; code=200; rg=self.headers.get('Range','')
@@ -172,6 +192,18 @@ class Handler(BaseHTTPRequestHandler):
         if not self.local():return self.j({'error':'Local origin required'},403)
         try:
             length=int(self.headers.get('Content-Length',0));path=urlsplit(self.path).path
+            if path in ('/api/agent/plan','/api/agent/discover','/api/agent/asset'):
+                if not 0<length<65536:raise ValueError('Invalid request')
+                p=json.loads(self.rfile.read(length))
+                if path=='/api/agent/plan':
+                    resolved,decisions=agent.plan(routes(),p['settings'],p['kind']);return self.j({'settings':resolved,'decisions':decisions})
+                if path=='/api/agent/discover':
+                    import asyncio
+                    if p.get('authorized') is not True:raise ValueError('Authorize MCP discovery')
+                    return self.j(asyncio.run(asyncio.wait_for(agent.discover(routes(),p['provider']),30)))
+                if not isinstance(p.get('prompt'),str) or not 1<=len(p['prompt'])<=12000:raise ValueError('Enter media prompt')
+                if not 1<=p.get('seconds',5)<=600 or p.get('ratio','16:9') not in ('16:9','9:16','1:1','4:5'):raise ValueError('Invalid media settings')
+                p,decisions=agent.plan(routes(),p,'asset');jid=uuid.uuid4().hex;(WORK/jid).mkdir();jobs[jid]={'id':jid,'title':'Agent · '+p['provider'],'state':'queued','progress':0,'decisions':decisions};status(jid);threading.Thread(target=agent_asset_task,args=(jid,p),daemon=True).start();return self.j(jobs[jid],202)
             if path=='/api/stock/import':
                 if not 0<length<4096:raise ValueError('Invalid request')
                 p=json.loads(self.rfile.read(length))
@@ -200,7 +232,9 @@ class Handler(BaseHTTPRequestHandler):
                 if not 0<length<65536:raise ValueError('Invalid body')
                 p=json.loads(self.rfile.read(length));a=p.get('action')
                 if a not in ('speech','music','soundtrack','mix','avatar'):raise ValueError('Invalid action')
-                p.setdefault('provider','local');p.setdefault('route','api');p.setdefault('seconds',15)
+                p.setdefault('provider','local');p.setdefault('route','auto');p.setdefault('seconds',15)
+                p,decisions=agent.plan(routes(),p,'extension')
+                if p['provider']=='local' or a in ('mix','avatar'):p['route']='api'
                 if p['provider'] not in ('local','elevenlabs','cartesia','suno') or p['route'] not in ('api','mcp','browser') or not 3<=p['seconds']<=600:raise ValueError('Invalid provider or duration')
                 if p.get('language','en') not in ('en','he','es','fr','de','ar'):raise ValueError('Invalid language')
                 if a in ('speech','music') and (not isinstance(p.get('text'),str) or not 1<=len(p['text'])<=12000):raise ValueError('Enter text')
@@ -211,7 +245,7 @@ class Handler(BaseHTTPRequestHandler):
                 keys={'soundtrack':['visual_id'],'mix':['audio_id','music_id'],'avatar':['audio_id']+(['visual_id'] if p.get('engine')=='musetalk' else [])}.get(a,[])
                 for k in keys:
                     if not re.fullmatch('[a-f0-9]{32}',p.get(k,'')) or not (WORK/'uploads'/p[k]).is_file():raise ValueError('Select valid media: '+k)
-                jid=uuid.uuid4().hex;(WORK/jid).mkdir();jobs[jid]={'id':jid,'title':'Studio Lab · '+a,'state':'queued','progress':0};status(jid);threading.Thread(target=extension_task,args=(jid,p),daemon=True).start();return self.j(jobs[jid],202)
+                jid=uuid.uuid4().hex;(WORK/jid).mkdir();jobs[jid]={'id':jid,'title':'Studio Lab · '+a,'state':'queued','progress':0,'decisions':decisions};status(jid);threading.Thread(target=extension_task,args=(jid,p),daemon=True).start();return self.j(jobs[jid],202)
             if path=='/api/lab':
                 if not 0<length<65536:raise ValueError('Invalid body')
                 p=json.loads(self.rfile.read(length));action=p.get('action');uid=p.get('upload_id');parent=p.get('parent')
@@ -229,6 +263,8 @@ class Handler(BaseHTTPRequestHandler):
                 jid=uuid.uuid4().hex;(WORK/jid).mkdir();jobs[jid]={'id':jid,'title':'Audio Lab · '+action,'state':'queued','progress':0};status(jid);threading.Thread(target=lab_task,args=(jid,p),daemon=True).start();return self.j(jobs[jid],202)
             if not 0<length<65536 or path!='/api/jobs':raise ValueError('Invalid request')
             p=json.loads(self.rfile.read(length));
+            p,decisions=agent.plan(routes(),p,'production')
+            if p.get('voice_route')=='auto':p['voice_route']='api'
             if not isinstance(p.get('topic'),str) or not p['topic'].strip() or len(p['topic'])>2000:raise ValueError('Enter a topic')
             if p.get('mode') not in ('music','video') or p.get('style') not in ('cinema3d','music','cardboard','painted','explainer','3d') or p.get('ratio') not in ('9:16','16:9','1:1','4:5') or p.get('resolution') not in (360,480,720,1080,2160) or not 3<=p.get('seconds',0)<=3600:raise ValueError('Invalid settings')
             if p.get('video_provider','meta') not in ('meta','veo','kling','grok','runway','minimax','midjourney','sora'):raise ValueError('Invalid video provider')
@@ -245,7 +281,7 @@ class Handler(BaseHTTPRequestHandler):
             for provider,key in [('meta','meta_route'),('suno','route')]:
                 if (provider=='meta' and p.get(key)) or (provider=='suno' and p.get('source')=='suno'):
                     if not routes().get(p.get('video_provider','meta') if provider=='meta' else provider,{}).get(p.get(key),{}).get('enabled'):raise ValueError(f'{provider} route is not configured')
-            jid=uuid.uuid4().hex;(WORK/jid).mkdir(); jobs[jid]={'id':jid,'title':p['topic'],'state':'queued','progress':0};status(jid);threading.Thread(target=run_job,args=(jid,p),daemon=True).start();return self.j(jobs[jid],202)
+            jid=uuid.uuid4().hex;(WORK/jid).mkdir(); jobs[jid]={'id':jid,'title':p['topic'],'state':'queued','progress':0,'decisions':decisions};status(jid);threading.Thread(target=run_job,args=(jid,p),daemon=True).start();return self.j(jobs[jid],202)
         except Exception as e:return self.j({'error':str(e)[:400]},400)
 if __name__=='__main__':
     port=int(os.getenv('MV_PORT','8790'));print(f'Majestic View: http://127.0.0.1:{port}',flush=True);ThreadingHTTPServer(('127.0.0.1',port),Handler).serve_forever()

@@ -17,6 +17,13 @@ public class MainActivity extends Activity {
   static final int MAX_EXPORT_B64=140_000_000;
   /** Narrow bridge: only usable while the bundled file:///android_asset page is shown. Saves through SAF (user picks the location). */
   class LocalExport {
+    /** Opens a provider website in the system browser: https + known provider hosts only. */
+    @JavascriptInterface public void openSite(String url){
+      if(!localPage||url==null)return; final Uri u=Uri.parse(url);
+      String host=u.getHost()==null?"":u.getHost().toLowerCase(java.util.Locale.ROOT);
+      boolean ok="https".equals(u.getScheme())&&java.util.Arrays.asList("suno.com","www.meta.ai","labs.google","klingai.com","grok.com","app.runwayml.com","hailuoai.video","www.midjourney.com","sora.com","elevenlabs.io","play.cartesia.ai","www.pexels.com").contains(host);
+      if(!ok)return; runOnUiThread(()->{try{startActivity(new Intent(Intent.ACTION_VIEW,u));}catch(Exception e){Toast.makeText(MainActivity.this,"אין דפדפן זמין",Toast.LENGTH_LONG).show();}});
+    }
     @JavascriptInterface public void save(String b64,String mime,String name){
       if(!localPage||b64==null||b64.isEmpty()||b64.length()>MAX_EXPORT_B64){runOnUiThread(()->Toast.makeText(MainActivity.this,"ייצוא נדחה",Toast.LENGTH_LONG).show());return;}
       final byte[] data; try{data=android.util.Base64.decode(b64,android.util.Base64.DEFAULT);}catch(IllegalArgumentException e){return;}
@@ -28,7 +35,7 @@ public class MainActivity extends Activity {
   boolean sameOrigin(Uri u){return approved!=null && "https".equalsIgnoreCase(u.getScheme()) && approved.getHost().equalsIgnoreCase(u.getHost()) && approved.getPort()==u.getPort();}
   @Override public void onCreate(Bundle b){super.onCreate(b);
     LinearLayout root=new LinearLayout(this);root.setOrientation(1);root.setBackgroundColor(Color.rgb(16,21,38));
-    TextView title=new TextView(this);title.setText("MAJESTIC VIEW · STUDIO 4");title.setTextColor(Color.WHITE);title.setTextSize(19);title.setPadding(16,12,16,8);root.addView(title);
+    TextView title=new TextView(this);title.setText("MAJESTIC VIEW · STUDIO 6");title.setTextColor(Color.WHITE);title.setTextSize(19);title.setPadding(16,12,16,8);root.addView(title);
     server=new EditText(this);server.setSingleLine(true);server.setHint("https://כתובת-שרת-מאובטח");server.setText(getPreferences(0).getString("server",""));root.addView(server);
     LinearLayout buttons=new LinearLayout(this);Button connect=new Button(this);connect.setText("התחבר לאולפן");Button free=new Button(this);free.setText("רינדור מקומי");buttons.addView(connect,new LinearLayout.LayoutParams(0,-2,1));buttons.addView(free,new LinearLayout.LayoutParams(0,-2,1));root.addView(buttons);
     web=new WebView(this);root.addView(web,new LinearLayout.LayoutParams(-1,0,1));setContentView(root);web.getSettings().setJavaScriptEnabled(true);web.getSettings().setDomStorageEnabled(true);web.getSettings().setAllowFileAccess(false);web.getSettings().setAllowContentAccess(true);web.getSettings().setMixedContentMode(WebSettings.MIXED_CONTENT_NEVER_ALLOW);web.getSettings().setMediaPlaybackRequiresUserGesture(true);CookieManager.getInstance().setAcceptThirdPartyCookies(web,false);

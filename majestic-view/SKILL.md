@@ -2,11 +2,11 @@
 name: majestic-view-studio
 description: Create, edit, render and verify short or long videos, animated explainers, music visualizers, documentary reels and cinematic scenes using a code-first production engine, multilingual narration, and authorized media from local files, API, MCP or browser. Use when asked to produce actual MP4 video, animation, captions, storyboards, voiceovers or reusable video pipelines; not for a text-only script unless requested.
 metadata:
-  version: "4.0.0"
+  version: "5.0.0"
   language: multilingual
 ---
 
-# Majestic View — Universal AI Video Studio 4.0
+# Majestic View — Universal AI Video Studio 5.0
 
 Act as the director, producer, researcher, motion designer, sound engineer and QA lead. Deliver an actual playable file when the runtime permits. Do not claim a video has been made until a verified file exists. Prefer local code + FFmpeg; do not introduce an external video editor by default. Use the host's real connectors for assets and voice where available. Do not invent tools, URLs, IDs, credits or outputs.
 
@@ -51,3 +51,15 @@ Read `VERSION_3_HE.md` and `MASTER_PROMPT_HE.md` for installation, universal cha
 
 ## Version 4 — local and web video library, Android
 Read `VERSION_4_HE.md`. Use the existing scene pipeline, `/api/upload-video`, Pexels search/import or host-authorized search and user-supplied files. Map every imported asset to a scene, trim start, fit and volume. Record provenance; exclude imported scenes from external generation. Maintain continuous song master in music mode. Never claim live stock search, APK, model weights, GPU or provider access were tested unless verified. Android source and build workflow are in `android/` and `.github/workflows/android.yml`. Use `install/install_all.py` in compatible environment.
+
+# Majestic View 5.0 — סוכן הפקה מרכזי
+
+הפעלת האולפן: `python app/server.py` ופתיחת `http://127.0.0.1:8790`.
+
+- הסוכן המובנה הוא מנגנון ניתוב דטרמיניסטי של בקשות מובנות, לא מודל שפה עצמאי. אפשר להפעיל את AI Director הקיים עם API של מודל מאושר; אפשר גם לחבר סוכן חיצוני באמצעות MCP.
+- בחר אוטומטי בטפסים: MCP → דפדפן אוטומטי → API. רק צינור שמוגדר ועובר בדיקת מוכנות מקומית נבחר. אין ניסיון חוזר אוטומטי אחרי שליחת בקשה לספק, כדי למנוע חיוב כפול. מקומי נבחר כאשר ביקשת הפקה מקומית.
+- במרכז החיבורים אפשר לראות סטטוס לכל ספק, לפתוח את האתר שלו, לגלות כלים בשרת MCP שהוגדר ולהפיק נכס בודד. נכס וידאו ניתן להוסיף לסצנה; נכס שמע ניתן להעביר לקליפ. הזכויות נשארות באחריות המשתמש.
+- העתק `providers/routes.example.json` אל `providers/routes.local.json`, מלא רק פרטי חיבור רשמיים, והגדר משתני סביבה לסודות. אין להזין פקודות MCP או מפתחות ממקור לא מהימן. התקן `pip install -r requirements-optional.txt` ו-`python -m playwright install chromium` לפי הצורך. הגדר פרופיל דפדפן ייעודי והתחבר ידנית; אוטומציה משתמשת בצעדים ובסלקטורים שנבדקו והוגדרו מראש. לא עוקפים אימות אנושי או מגבלות ספק.
+- שרת MCP: `python scripts/mcp_server.py` (stdio), כשהשרת המקומי פעיל. כלים: agent_catalog, agent_plan, studio_submit, studio_job, studio_readiness, studio_credits, studio_search_stock, וכן כלי הרינדור, MIDI, המיקס וההפרדה הקיימים. אין צורך לחשוף את פורט השרת לאינטרנט.
+- APK ניסיוני: רינדור מקומי, קישורי ספקים בדפדפן ומעבר לשרת HTTPS של האולפן. הוא אינו כולל שרת Python או מנוע MCP מקומי. לשימוש מרחוק נדרש שרת מורשה עם אימות, TLS ובקרת גישה; אין לחשוף ישירות את השרת המקומי כפי שהוא.
+- אין חיבור חי לספקים בלי הרשאות. מסלולי Meta AI, Suno ושירותים אחרים עשויים להיות זמינים רק בחלק מהצינורות; אין להמציא כתובת או סכמת כלי. הקרדיטים אינם מוצגים כנתוני אמת ללא קריאה מאומתת.

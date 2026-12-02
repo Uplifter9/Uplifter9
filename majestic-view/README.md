@@ -33,7 +33,7 @@ Existing 2.1 workflows are retained. Read `VERSION_3_HE.md`, `MASTER_PROMPT_HE.m
 
 
 # הרחבת גרסה 4 — דרישות מחייבות
-# Majestic View 4.0 — הרחבת ייבוא ו-Android
+# Majestic View 5.0 — הרחבת ייבוא ו-Android
 
 גרסה זו משמרת את גרסה 3 ומוסיפה ספריית וידאו, ייבוא קבצים, חיפוש מאגר מורשה, פרויקט Android ו-Free Render עם קליפים מקומיים. המנוע המלא נשאר Python/FFmpeg; אין מודלי GPU בתוך הטלפון.
 
@@ -49,5 +49,14 @@ Existing 2.1 workflows are retained. Read `VERSION_3_HE.md`, `MASTER_PROMPT_HE.m
 - Android: `android/` פרויקט Gradle, JDK17, Gradle8.9, SDK35. פתח ב-Android Studio ובנה debug APK, או `bash install/build-android.sh` בסביבה מתאימה. לחלופין העתק את החבילה למאגר GitHub פרטי שבשליטתך והרץ ידנית את workflow `Build Android APK`; הורד artifact אחרי שהבנייה והחתימה עברו. החבילה אינה מכילה APK בינארי שנבנה. ה-WebView מתחבר רק לכתובת HTTPS שהמשתמש בחר; הקלטה באישור; העלאה דרך בורר קבצים. רינדור דפדפן עצמאי כלול אך ייצוא blob ב-WebView לא הושלם — השתמש ב-Free Render בדפדפן רגיל. מנוע מלא דורש שרת מאובטח שהמשתמש מקים. APK אינו שווה לשרת GPU.
 - ספקי Suno, Meta AI, ElevenLabs ו-Cartesia ממשיכים דרך מתאמי API/MCP/browser קיימים, לפי הרשאה והגדרת ספק. אין העברה אוטומטית של חשבונות צ'אט אל האפליקציה. אין יתרות מדומות.
 
-# Version 4.0.1 — verified build (Claude Code)
-See `TEST_REPORT_V4_1.md`. Fixes: RTL caption direction, eSpeak NG fallback, scoped Android WebView export via SAF, Demucs readiness threshold, NumPy<2 pin for Basic Pitch. Demucs (4/6 stems) and Basic Pitch were run for real on CPU; a debug-signed APK is in `dist/`. Not tested: device install, Blender, MuseTalk, live providers.
+# Majestic View 5.0 — סוכן הפקה מרכזי
+
+הפעלת האולפן: `python app/server.py` ופתיחת `http://127.0.0.1:8790`.
+
+- הסוכן המובנה הוא מנגנון ניתוב דטרמיניסטי של בקשות מובנות, לא מודל שפה עצמאי. אפשר להפעיל את AI Director הקיים עם API של מודל מאושר; אפשר גם לחבר סוכן חיצוני באמצעות MCP.
+- בחר אוטומטי בטפסים: MCP → דפדפן אוטומטי → API. רק צינור שמוגדר ועובר בדיקת מוכנות מקומית נבחר. אין ניסיון חוזר אוטומטי אחרי שליחת בקשה לספק, כדי למנוע חיוב כפול. מקומי נבחר כאשר ביקשת הפקה מקומית.
+- במרכז החיבורים אפשר לראות סטטוס לכל ספק, לפתוח את האתר שלו, לגלות כלים בשרת MCP שהוגדר ולהפיק נכס בודד. נכס וידאו ניתן להוסיף לסצנה; נכס שמע ניתן להעביר לקליפ. הזכויות נשארות באחריות המשתמש.
+- העתק `providers/routes.example.json` אל `providers/routes.local.json`, מלא רק פרטי חיבור רשמיים, והגדר משתני סביבה לסודות. אין להזין פקודות MCP או מפתחות ממקור לא מהימן. התקן `pip install -r requirements-optional.txt` ו-`python -m playwright install chromium` לפי הצורך. הגדר פרופיל דפדפן ייעודי והתחבר ידנית; אוטומציה משתמשת בצעדים ובסלקטורים שנבדקו והוגדרו מראש. לא עוקפים אימות אנושי או מגבלות ספק.
+- שרת MCP: `python scripts/mcp_server.py` (stdio), כשהשרת המקומי פעיל. כלים: agent_catalog, agent_plan, studio_submit, studio_job, studio_readiness, studio_credits, studio_search_stock, וכן כלי הרינדור, MIDI, המיקס וההפרדה הקיימים. אין צורך לחשוף את פורט השרת לאינטרנט.
+- APK ניסיוני: רינדור מקומי, קישורי ספקים בדפדפן ומעבר לשרת HTTPS של האולפן. הוא אינו כולל שרת Python או מנוע MCP מקומי. לשימוש מרחוק נדרש שרת מורשה עם אימות, TLS ובקרת גישה; אין לחשוף ישירות את השרת המקומי כפי שהוא.
+- אין חיבור חי לספקים בלי הרשאות. מסלולי Meta AI, Suno ושירותים אחרים עשויים להיות זמינים רק בחלק מהצינורות; אין להמציא כתובת או סכמת כלי. הקרדיטים אינם מוצגים כנתוני אמת ללא קריאה מאומתת.

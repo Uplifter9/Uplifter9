@@ -53,4 +53,43 @@ def split_audio(source:str,output_name:str,model:str='htdemucs')->dict:
     """Separate local audio using installed Demucs. Model weights may need setup."""
     from studio.audio_lab import split
     return split(confined(source),confined(safe_name(output_name)),model)
+def backend(path,settings=None):
+    import urllib.request
+    port=int(os.getenv('MV_PORT','8790'))
+    if not 1<=port<=65535:raise ValueError('Invalid port')
+    data=json.dumps(settings).encode() if settings is not None else None
+    req=urllib.request.Request('http://127.0.0.1:'+str(port)+path,data=data,headers={'Content-Type':'application/json'} if data is not None else {})
+    with urllib.request.urlopen(req,timeout=40) as response:return json.load(response)
+@mcp.tool()
+def agent_catalog()->list:
+    """Show configured MCP/API/browser routes and direct provider websites. Start app/server.py first."""
+    return backend('/api/agent/catalog')
+@mcp.tool()
+def agent_plan(kind:str,settings:dict)->dict:
+    """Preflight production, extension, lab, or asset. No generation or credit spend."""
+    return backend('/api/agent/plan',{'kind':kind,'settings':settings})
+@mcp.tool()
+def studio_submit(kind:str,settings:dict)->dict:
+    """Submit an approved structured job to the local studio. Use production, extension, lab or asset. External spend needs explicit user authorization."""
+    paths={'production':'/api/jobs','extension':'/api/extensions','lab':'/api/lab','asset':'/api/agent/asset'}
+    return backend(paths[kind],settings)
+@mcp.tool()
+def studio_job(job_id:str)->dict:
+    """Read persisted job progress and outputs."""
+    import re
+    if not re.fullmatch('[a-f0-9]{32}',job_id):raise ValueError('Invalid job ID')
+    return backend('/api/jobs/'+job_id)
+@mcp.tool()
+def studio_readiness()->dict:
+    """Inspect local model readiness and dependencies."""
+    return backend('/api/readiness')
+@mcp.tool()
+def studio_credits()->list:
+    """Read configured provider balance snapshots; unavailable providers remain unknown."""
+    return backend('/api/balances')
+@mcp.tool()
+def studio_search_stock(query:str)->list:
+    """Search authorized stock-video provider, if configured."""
+    from urllib.parse import urlencode
+    return backend('/api/stock/search?'+urlencode({'q':query}))
 if __name__=='__main__': mcp.run(transport='stdio')
