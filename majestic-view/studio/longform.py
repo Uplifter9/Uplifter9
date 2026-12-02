@@ -47,6 +47,15 @@ def _parse_srt(text):
         if len(lines) >= 3 and '-->' in lines[1]:
             a, b = [x.strip() for x in lines[1].split('-->')]; yield sec(a), sec(b), '\n'.join(lines[2:])
 
+def _finish_audio(project, out, timeline, progress):
+    a = project.get('audio') or {}
+    if not (a.get('music') or a.get('sfx')): return None
+    from .audio_engine import finalize
+    progress(stage='quality', chapters_done=1, chapters_total=1)
+    has_voice = project.get('voice', {}).get('provider', 'none') != 'none'
+    return finalize(out / 'final.mp4', out, timeline, project['scenes'], a.get('mood', 'cinematic'), bool(a.get('music')), bool(a.get('sfx')),
+                    float(a.get('music_volume', .5)), has_voice, a.get('music_file'))
+
 def render_project(project, out, allow_paid=False, workers=None, progress=None):
     """Render a (possibly chaptered) project dict into out/final.mp4. Returns report dict."""
     out = Path(out); out.mkdir(parents=True, exist_ok=True); progress = progress or (lambda **k: None)
@@ -55,7 +64,8 @@ def render_project(project, out, allow_paid=False, workers=None, progress=None):
         path = out / 'project.json'; json_write(path, project)
         progress(stage='rendering', chapters_done=0, chapters_total=1)
         _render_one(path, out, allow_paid, out / 'render.log')
-        rep = json.loads((out / 'report.json').read_text()); rep['chapters'] = 1; return rep
+        rep = json.loads((out / 'report.json').read_text()); rep['chapters'] = 1
+        rep['audio'] = _finish_audio(project, out, rep['timeline'], progress); json_write(out / 'report.json', rep); return rep
     workers = workers or max(1, min(len(chapters), (os.cpu_count() or 2) // 2 + 1, 4))
     jobs = []
     for c in chapters:
@@ -88,6 +98,7 @@ def render_project(project, out, allow_paid=False, workers=None, progress=None):
     info = probe(out / 'final.mp4'); vs = next(x for x in info['streams'] if x['codec_type'] == 'video'); actual = float(info['format']['duration'])
     qa = {'width': vs['width'], 'height': vs['height'], 'audio': any(x['codec_type'] == 'audio' for x in info['streams']), 'actual_seconds': actual, 'planned_seconds': offset, 'duration_ok': abs(actual - offset) < 1.0}
     rep = {'version': '6.0.0', 'chapters': len(results), 'chapter_marks': marks, 'timeline': timeline, 'qa': qa, 'output': 'final.mp4', 'captions': 'captions.srt', 'sha256': digest(out / 'final.mp4')}
+    rep['audio'] = _finish_audio(project, out, timeline, progress)
     json_write(out / 'report.json', rep)
     if not (qa['duration_ok'] and qa['audio']): raise RuntimeError('בדיקת איכות נכשלה; ראו report.json')
     return rep
