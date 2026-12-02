@@ -25,7 +25,9 @@ def acquire_photos(project, out, log=print):
             for item in photos.search(q, 6):
                 if item['url'] in used: continue
                 try: path = photos.download(item, out / 'photos'); got = (item, path); break
+                except photos.RateLimited: raise
                 except Exception as e: log(f"photo skip: {str(e)[:80]}")
+        except photos.RateLimited as e: log(str(e))
         except Exception as e: log(f"photo search failed: {str(e)[:100]}")
         if got:
             item, path = got; used.add(item['url']); sc['image'] = str(path); sc['credit'] = photos.credit_line(item)

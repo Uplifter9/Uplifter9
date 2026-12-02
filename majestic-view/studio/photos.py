@@ -13,7 +13,17 @@ import requests
 
 UA = {'User-Agent': 'MajesticViewStudio/6.1 (local video tool' + (f'; contact: {os.environ["MV_CONTACT"]}' if os.getenv('MV_CONTACT') else '') + ')'}
 _last = [0.0]
-def _pace():  # ≤1 request/second to free APIs
+_throttle = {'hits': 0, 'until': 0.0}
+class RateLimited(RuntimeError): pass
+
+def _note(status):
+    if status == 429:
+        _throttle['hits'] += 1
+        if _throttle['hits'] >= 3: _throttle['until'] = time.time() + 300; _throttle['hits'] = 0
+    else: _throttle['hits'] = 0
+
+def _pace():
+    if time.time() < _throttle['until']: raise RateLimited('מקור התמונות חוסם זמנית (יותר מדי בקשות) — עוברים לאיור')  # ≤1 request/second to free APIs
     d = time.time() - _last[0]
     if d < 1.0: time.sleep(1.0 - d)
     _last[0] = time.time()
@@ -22,8 +32,8 @@ BAD = re.compile(r'\b(nc|nd|non-?commercial|no ?deriv|fair use)\b', re.I)
 CACHE = Path(os.getenv('MV_PHOTO_CACHE', str(Path(__file__).resolve().parents[1] / 'workspace' / 'photo-cache')))
 
 def _get(url, **kw):
-    for attempt in range(3):
-        _pace(); r = requests.get(url, headers=UA, timeout=20, **kw)
+    for attempt in range(2):
+        _pace(); r = requests.get(url, headers=UA, timeout=20, **kw); _note(r.status_code)
         if r.status_code == 429: time.sleep(2 + attempt * 3); continue
         r.raise_for_status(); return r
     r.raise_for_status()
@@ -106,10 +116,10 @@ def download(item, folder):
     if u.scheme != 'https': raise ValueError('https only')
     name = hashlib.sha256(item['url'].encode()).hexdigest()[:20] + '.jpg'; target = folder / name
     if target.exists() and target.stat().st_size > 1000: return target
-    for attempt in range(4):
-        _pace(); r = requests.get(item['url'], headers=UA, timeout=40, stream=True)
+    for attempt in range(2):
+        _pace(); r = requests.get(item['url'], headers=UA, timeout=40, stream=True); _note(r.status_code)
         if r.status_code != 429: break
-        time.sleep(3 + attempt * 4)
+        time.sleep(3 + attempt * 3)
     r.raise_for_status(); data = b''
     for chunk in r.iter_content(65536):
         data += chunk

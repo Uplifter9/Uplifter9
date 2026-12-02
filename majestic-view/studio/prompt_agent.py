@@ -196,6 +196,8 @@ def parse(text, overrides=None):
     return s, notes
 
 
+def _norm(t): return re.sub(r'[^\w\u0590-\u05FF]+', ' ', t or '').strip()
+
 def content_style(line):
     """Pick a style from what the line contains (data beats the recipe)."""
     years = re.findall(r'\b(1[5-9]\d\d|20\d\d)\b', line)
@@ -318,7 +320,7 @@ def build(s, config=None, use_llm=False, log=None):
     for i, sc in enumerate(scenes):
         sc.update(id=f's{i + 1:04d}', duration_seconds=round(dur, 2), seed=42 + i)
         on_screen = (sc.get('title') or '') + ' ' + (sc.get('subtitle') or '')
-        if sc['style'] in ('kinetic', 'lyrics', 'quote', 'infographic', 'process', 'timeline') or (sc.get('narration') and sc['narration'].strip() in on_screen): sc['captions'] = False
+        if sc['style'] in ('kinetic', 'lyrics', 'quote', 'infographic', 'process', 'timeline') or (sc.get('narration') and _norm(sc['narration']) in _norm(on_screen)): sc['captions'] = False
         if long_form: sc['chapter'] = sc.pop('_chapter', None) or min(chapters, int(i * chapters / n) + 1)
         else: sc.pop('_chapter', None)
     if long_form and chapters > 1:
@@ -344,6 +346,8 @@ def build(s, config=None, use_llm=False, log=None):
             if sc.get('title') or sc.get('narration'): sc['overlay_title'] = (sc.get('title') or sc.get('narration'))[:110]
     voice = s['voice']
     if voice == 'auto': voice = 'edge' if (s['format'] in NARRATED and source in ('script', 'ai', 'wikipedia')) else 'none'
+    if voice != 'none' and source == 'outline' and use_llm:
+        voice = 'none'; warnings.append('הקריינות כובתה: אין תוכן לקריינות (רק שלד כותרות). הדביקו תסריט או חברו מודל AI, ואז "תוסיף קריינות".')
     mood = s['mood'] if s.get('mood') else (mood_llm if mood_llm in MOODS else pick_mood(s['request'], s['format']))
     project = {'title': title, 'brand': 'MAJESTIC VIEW', 'language': s['language'], 'ratio': s['ratio'], 'resolution': s['resolution'], 'fps': s['fps'], 'theme': s['theme'],
                'voice': {'provider': voice, 'language': s['language'], 'route': 'api', 'gender': s.get('voice_gender', 'female')}, 'captions': voice != 'none', 'procedural_music': False,

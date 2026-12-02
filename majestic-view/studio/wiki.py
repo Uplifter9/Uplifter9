@@ -12,7 +12,7 @@ def _clean(t):
     return t.strip()
 
 def article(topic, lang='he'):
-    for lg in ([lang, 'en'] if lang != 'en' else ['en']):
+    for lg in [lang or 'he']:  # same language as the video only
         try:
             hits = _get(f'https://{lg}.wikipedia.org/w/api.php?action=query&format=json&list=search&srlimit=1&srsearch={quote(topic)}').json().get('query', {}).get('search', [])
             if not hits: continue
