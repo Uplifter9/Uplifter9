@@ -1,0 +1,1 @@
+{"type":"browser","provider":"REPLACE_WITH_PROVIDER","page_url":"https://example.com/my-authorized-video","allowed_hosts":["example.com"],"profile_dir":"./authorized-browser-profile","headed":true,"download_selector":"button[data-testid='download']","timeout_ms":90000,"rights":"user_authorized"}

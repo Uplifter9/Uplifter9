@@ -1,0 +1,1 @@
+{"title":"Cartesia narration","language":"en","ratio":"16:9","resolution":720,"fps":30,"voice":{"provider":"cartesia","model_id":"sonic-3","align":"whisper","api_version":"2025-04-16"},"scenes":[{"id":"intro","style":"explainer","title":"Automatic narration","narration":"An automated narration workflow.","duration_seconds":6}]}

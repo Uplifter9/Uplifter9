@@ -1,0 +1,1 @@
+{"type":"mcp","provider":"REPLACE_WITH_PROVIDER","transport":"stdio","command":"REPLACE_WITH_INSTALLED_TRUSTED_SERVER","args":[],"env_names":["VIDEO_PROVIDER_API_KEY"],"tool":"REPLACE_WITH_DISCOVERED_TOOL","arguments":{},"json_text_field":"content.0.text","result_field":"video_url","result_kind":"url","allowed_hosts":["cdn.example.com"],"rights":"user_authorized"}

@@ -23,3 +23,13 @@ backend/uploads/
 backend/generated/
 /uploads/
 /generated/
+
+# Majestic View studio
+majestic-view/.venv/
+majestic-view/.venv-audio/
+majestic-view/workspace/
+majestic-view/output/
+majestic-view/android/.gradle/
+majestic-view/android/build/
+majestic-view/android/app/build/
+majestic-view/android/local.properties

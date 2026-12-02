@@ -1,0 +1,59 @@
+{
+  "title": "Universal AI Video Studio — local proof",
+  "brand": "UNIVERSAL / VIDEO STUDIO",
+  "language": "en",
+  "ratio": "16:9",
+  "resolution": 360,
+  "fps": 24,
+  "voice": {
+    "provider": "local",
+    "language": "en",
+    "speed": 160
+  },
+  "captions": true,
+  "burn_captions": true,
+  "scenes": [
+    {
+      "id": "opening",
+      "style": "explainer",
+      "title": "One engine. Many styles.",
+      "subtitle": "Deterministic animation / local render",
+      "narration": "One engine, many styles.",
+      "duration_seconds": 3.5,
+      "accent": "#5CE0CD"
+    },
+    {
+      "id": "puppet",
+      "style": "cardboard",
+      "title": "Cardboard theatre",
+      "narration": "A layered cardboard stage.",
+      "duration_seconds": 3.5,
+      "accent": "#F9CE83"
+    },
+    {
+      "id": "paint",
+      "style": "painted",
+      "title": "Painted landscape",
+      "narration": "A painted scene comes alive.",
+      "duration_seconds": 3.5,
+      "accent": "#FFD7C0"
+    },
+    {
+      "id": "three",
+      "style": "3d",
+      "title": "Procedural 3D",
+      "narration": "A rotating three dimensional object.",
+      "duration_seconds": 4,
+      "accent": "#81E2FF"
+    },
+    {
+      "id": "music",
+      "style": "music",
+      "title": "Motion graphics",
+      "narration": "All rendered locally from code.",
+      "duration_seconds": 3.5,
+      "accent": "#F39BFF"
+    }
+  ],
+  "procedural_music": true
+}

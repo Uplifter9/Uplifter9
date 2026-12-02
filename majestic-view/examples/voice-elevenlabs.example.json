@@ -1,0 +1,1 @@
+{"title":"Hebrew narration","language":"he","ratio":"9:16","resolution":720,"fps":30,"voice":{"provider":"elevenlabs","model_id":"eleven_multilingual_v2"},"scenes":[{"id":"intro","style":"explainer","title":"הפקת וידאו אוטומטית","narration":"כך אפשר ליצור סרטון הסברה עם אנימציה וקריינות בעברית.","duration_seconds":7}]}

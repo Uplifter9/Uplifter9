@@ -1,0 +1,435 @@
+{
+  "suno": {
+    "mcp": {
+      "enabled": false,
+      "type": "mcp",
+      "transport": "http",
+      "url": "https://api.suno.com/mcp",
+      "allowed_hosts": [
+        "api.suno.com"
+      ],
+      "tool": "SET_FROM_AUTHORIZED_TOOL_DISCOVERY",
+      "arguments": {},
+      "result_field": "SET_FROM_ACTUAL_SCHEMA",
+      "result_kind": "url",
+      "rights": "user-authorized"
+    },
+    "api": {
+      "enabled": false,
+      "type": "api",
+      "endpoint": "SET_FROM_OFFICIAL_PARTNER_DOCUMENTATION",
+      "allowed_hosts": [],
+      "url_field": "SET_FROM_SCHEMA",
+      "body": {
+        "prompt": "${prompt}",
+        "lyrics": "${lyrics}"
+      }
+    },
+    "browser": {
+      "enabled": false,
+      "type": "browser",
+      "page_url": "https://suno.com/create",
+      "allowed_hosts": [
+        "suno.com"
+      ],
+      "headed": true,
+      "steps": [],
+      "download_selector": "SET_FROM_AUTHORIZED_UI"
+    }
+  },
+  "meta": {
+    "mcp": {
+      "enabled": false,
+      "type": "mcp",
+      "transport": "http",
+      "url": "SET_FROM_VERIFIED_PROVIDER",
+      "allowed_hosts": [],
+      "tool": "SET_FROM_DISCOVERY",
+      "arguments": {},
+      "result_field": "SET_FROM_SCHEMA"
+    },
+    "api": {
+      "enabled": false,
+      "type": "api",
+      "endpoint": "SET_FROM_VERIFIED_PROVIDER",
+      "allowed_hosts": [],
+      "body": {
+        "prompt": "${prompt}"
+      },
+      "url_field": "SET_FROM_SCHEMA"
+    },
+    "browser": {
+      "enabled": false,
+      "type": "browser",
+      "page_url": "https://www.meta.ai/",
+      "allowed_hosts": [
+        "www.meta.ai",
+        "meta.ai"
+      ],
+      "headed": true,
+      "steps": [],
+      "download_selector": "SET_FROM_AUTHORIZED_UI"
+    }
+  },
+  "director": {
+    "enabled": false,
+    "endpoint": "SET_FROM_OFFICIAL_CHAT_API",
+    "allowed_hosts": [],
+    "model": "SET_MODEL",
+    "headers_env": {
+      "Authorization": "MV_DIRECTOR_AUTHORIZATION"
+    },
+    "content_field": "choices.0.message.content"
+  },
+  "balances": {
+    "elevenlabs": {
+      "enabled": false,
+      "type": "api",
+      "endpoint": "https://api.elevenlabs.io/v1/user/subscription",
+      "allowed_hosts": [
+        "api.elevenlabs.io"
+      ],
+      "headers_env": {
+        "xi-api-key": "ELEVENLABS_API_KEY"
+      },
+      "used_field": "character_count",
+      "limit_field": "character_limit",
+      "unit": "subscription credits"
+    },
+    "suno": {
+      "enabled": false,
+      "type": "mcp",
+      "read_only": true,
+      "transport": "http",
+      "url": "https://api.suno.com/mcp",
+      "allowed_hosts": [
+        "api.suno.com"
+      ],
+      "tool": "DISCOVER_READ_ONLY_CREDIT_TOOL",
+      "arguments": {},
+      "remaining_field": "SET_FROM_ACTUAL_SCHEMA",
+      "unit": "Suno credits"
+    }
+  },
+  "veo": {
+    "mcp": {
+      "enabled": false,
+      "type": "mcp",
+      "transport": "http",
+      "url": "SET_FROM_VERIFIED_PROVIDER",
+      "allowed_hosts": [],
+      "tool": "SET_FROM_DISCOVERY",
+      "arguments": {},
+      "result_field": "SET_FROM_SCHEMA"
+    },
+    "api": {
+      "enabled": false,
+      "type": "api",
+      "endpoint": "SET_FROM_VERIFIED_PROVIDER",
+      "allowed_hosts": [],
+      "body": {
+        "prompt": "${prompt}"
+      },
+      "url_field": "SET_FROM_SCHEMA"
+    },
+    "browser": {
+      "enabled": false,
+      "type": "browser",
+      "page_url": "SET_FROM_VERIFIED_PROVIDER",
+      "allowed_hosts": [],
+      "headed": true,
+      "steps": [],
+      "download_selector": "SET_FROM_AUTHORIZED_UI"
+    }
+  },
+  "kling": {
+    "mcp": {
+      "enabled": false,
+      "type": "mcp",
+      "transport": "http",
+      "url": "SET_FROM_VERIFIED_PROVIDER",
+      "allowed_hosts": [],
+      "tool": "SET_FROM_DISCOVERY",
+      "arguments": {},
+      "result_field": "SET_FROM_SCHEMA"
+    },
+    "api": {
+      "enabled": false,
+      "type": "api",
+      "endpoint": "SET_FROM_VERIFIED_PROVIDER",
+      "allowed_hosts": [],
+      "body": {
+        "prompt": "${prompt}"
+      },
+      "url_field": "SET_FROM_SCHEMA"
+    },
+    "browser": {
+      "enabled": false,
+      "type": "browser",
+      "page_url": "SET_FROM_VERIFIED_PROVIDER",
+      "allowed_hosts": [],
+      "headed": true,
+      "steps": [],
+      "download_selector": "SET_FROM_AUTHORIZED_UI"
+    }
+  },
+  "grok": {
+    "mcp": {
+      "enabled": false,
+      "type": "mcp",
+      "transport": "http",
+      "url": "SET_FROM_VERIFIED_PROVIDER",
+      "allowed_hosts": [],
+      "tool": "SET_FROM_DISCOVERY",
+      "arguments": {},
+      "result_field": "SET_FROM_SCHEMA"
+    },
+    "api": {
+      "enabled": false,
+      "type": "api",
+      "endpoint": "SET_FROM_VERIFIED_PROVIDER",
+      "allowed_hosts": [],
+      "body": {
+        "prompt": "${prompt}"
+      },
+      "url_field": "SET_FROM_SCHEMA"
+    },
+    "browser": {
+      "enabled": false,
+      "type": "browser",
+      "page_url": "SET_FROM_VERIFIED_PROVIDER",
+      "allowed_hosts": [],
+      "headed": true,
+      "steps": [],
+      "download_selector": "SET_FROM_AUTHORIZED_UI"
+    }
+  },
+  "runway": {
+    "mcp": {
+      "enabled": false,
+      "type": "mcp",
+      "transport": "http",
+      "url": "SET_FROM_VERIFIED_PROVIDER",
+      "allowed_hosts": [],
+      "tool": "SET_FROM_DISCOVERY",
+      "arguments": {},
+      "result_field": "SET_FROM_SCHEMA"
+    },
+    "api": {
+      "enabled": false,
+      "type": "api",
+      "endpoint": "SET_FROM_VERIFIED_PROVIDER",
+      "allowed_hosts": [],
+      "body": {
+        "prompt": "${prompt}"
+      },
+      "url_field": "SET_FROM_SCHEMA"
+    },
+    "browser": {
+      "enabled": false,
+      "type": "browser",
+      "page_url": "SET_FROM_VERIFIED_PROVIDER",
+      "allowed_hosts": [],
+      "headed": true,
+      "steps": [],
+      "download_selector": "SET_FROM_AUTHORIZED_UI"
+    }
+  },
+  "minimax": {
+    "mcp": {
+      "enabled": false,
+      "type": "mcp",
+      "transport": "http",
+      "url": "SET_FROM_VERIFIED_PROVIDER",
+      "allowed_hosts": [],
+      "tool": "SET_FROM_DISCOVERY",
+      "arguments": {},
+      "result_field": "SET_FROM_SCHEMA"
+    },
+    "api": {
+      "enabled": false,
+      "type": "api",
+      "endpoint": "SET_FROM_VERIFIED_PROVIDER",
+      "allowed_hosts": [],
+      "body": {
+        "prompt": "${prompt}"
+      },
+      "url_field": "SET_FROM_SCHEMA"
+    },
+    "browser": {
+      "enabled": false,
+      "type": "browser",
+      "page_url": "SET_FROM_VERIFIED_PROVIDER",
+      "allowed_hosts": [],
+      "headed": true,
+      "steps": [],
+      "download_selector": "SET_FROM_AUTHORIZED_UI"
+    }
+  },
+  "midjourney": {
+    "mcp": {
+      "enabled": false,
+      "type": "mcp",
+      "transport": "http",
+      "url": "SET_FROM_VERIFIED_PROVIDER",
+      "allowed_hosts": [],
+      "tool": "SET_FROM_DISCOVERY",
+      "arguments": {},
+      "result_field": "SET_FROM_SCHEMA"
+    },
+    "api": {
+      "enabled": false,
+      "type": "api",
+      "endpoint": "SET_FROM_VERIFIED_PROVIDER",
+      "allowed_hosts": [],
+      "body": {
+        "prompt": "${prompt}"
+      },
+      "url_field": "SET_FROM_SCHEMA"
+    },
+    "browser": {
+      "enabled": false,
+      "type": "browser",
+      "page_url": "SET_FROM_VERIFIED_PROVIDER",
+      "allowed_hosts": [],
+      "headed": true,
+      "steps": [],
+      "download_selector": "SET_FROM_AUTHORIZED_UI"
+    }
+  },
+  "sora": {
+    "mcp": {
+      "enabled": false,
+      "type": "mcp",
+      "transport": "http",
+      "url": "SET_FROM_VERIFIED_PROVIDER",
+      "allowed_hosts": [],
+      "tool": "SET_FROM_DISCOVERY",
+      "arguments": {},
+      "result_field": "SET_FROM_SCHEMA"
+    },
+    "api": {
+      "enabled": false,
+      "type": "api",
+      "endpoint": "SET_FROM_VERIFIED_PROVIDER",
+      "allowed_hosts": [],
+      "body": {
+        "prompt": "${prompt}"
+      },
+      "url_field": "SET_FROM_SCHEMA"
+    },
+    "browser": {
+      "enabled": false,
+      "type": "browser",
+      "page_url": "SET_FROM_VERIFIED_PROVIDER",
+      "allowed_hosts": [],
+      "headed": true,
+      "steps": [],
+      "download_selector": "SET_FROM_AUTHORIZED_UI"
+    }
+  },
+  "elevenlabs": {
+    "mcp": {
+      "enabled": false,
+      "type": "mcp",
+      "transport": "http",
+      "url": "https://api.elevenlabs.io/v1/mcp",
+      "allowed_hosts": [
+        "api.elevenlabs.io"
+      ],
+      "tool": "DISCOVER_TTS_TOOL",
+      "arguments": {
+        "text": "${prompt}"
+      },
+      "result_field": "SET_FROM_SCHEMA",
+      "result_kind": "url"
+    },
+    "browser": {
+      "enabled": false,
+      "type": "browser",
+      "page_url": "https://elevenlabs.io/app/speech-synthesis/text-to-speech",
+      "allowed_hosts": [
+        "elevenlabs.io"
+      ],
+      "headed": true,
+      "profile_dir": "authorized-profile-elevenlabs",
+      "steps": [],
+      "download_selector": "SET_FROM_AUTHORIZED_UI"
+    }
+  },
+  "elevenlabs_music": {
+    "mcp": {
+      "enabled": false,
+      "type": "mcp",
+      "transport": "http",
+      "url": "https://api.elevenlabs.io/v1/mcp",
+      "allowed_hosts": [
+        "api.elevenlabs.io"
+      ],
+      "tool": "DISCOVER_MUSIC_TOOL_IF_SUPPORTED",
+      "arguments": {},
+      "result_field": "SET_FROM_SCHEMA"
+    },
+    "browser": {
+      "enabled": false,
+      "type": "browser",
+      "page_url": "https://elevenlabs.io/app/speech-synthesis/text-to-speech",
+      "allowed_hosts": [
+        "elevenlabs.io"
+      ],
+      "headed": true,
+      "steps": [],
+      "download_selector": "SET_FROM_AUTHORIZED_UI"
+    }
+  },
+  "cartesia": {
+    "mcp": {
+      "enabled": false,
+      "type": "mcp",
+      "transport": "http",
+      "url": "SET_FROM_OFFICIAL_CARTESIA_MCP",
+      "allowed_hosts": [],
+      "tool": "DISCOVER_TTS_TOOL",
+      "arguments": {
+        "text": "${prompt}"
+      },
+      "result_field": "SET_FROM_SCHEMA",
+      "result_kind": "url"
+    },
+    "browser": {
+      "enabled": false,
+      "type": "browser",
+      "page_url": "https://play.cartesia.ai/",
+      "allowed_hosts": [
+        "play.cartesia.ai"
+      ],
+      "headed": true,
+      "profile_dir": "authorized-profile-cartesia",
+      "steps": [],
+      "download_selector": "SET_FROM_AUTHORIZED_UI"
+    }
+  },
+  "cartesia_music": {
+    "mcp": {
+      "enabled": false,
+      "type": "mcp",
+      "transport": "http",
+      "url": "SET_FROM_OFFICIAL_CARTESIA_MCP",
+      "allowed_hosts": [],
+      "tool": "DISCOVER_MUSIC_TOOL_IF_SUPPORTED",
+      "arguments": {},
+      "result_field": "SET_FROM_SCHEMA"
+    },
+    "browser": {
+      "enabled": false,
+      "type": "browser",
+      "page_url": "https://play.cartesia.ai/",
+      "allowed_hosts": [
+        "play.cartesia.ai"
+      ],
+      "headed": true,
+      "steps": [],
+      "download_selector": "SET_FROM_AUTHORIZED_UI"
+    }
+  }
+}

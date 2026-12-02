@@ -1,0 +1,4 @@
+# Install in compatible Python 3.10/3.11 environment; model weights may download.
+-r requirements.txt
+demucs>=4,<5
+basic-pitch>=0.4,<1
