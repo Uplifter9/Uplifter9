@@ -23,7 +23,9 @@ OPENAI_COMPAT = {
     'openrouter': ('https://openrouter.ai/api/v1/chat/completions', 'OPENROUTER_API_KEY', 'anthropic/claude-sonnet-4.5'),
     'ollama': (os.getenv('OLLAMA_URL', 'http://127.0.0.1:11434') + '/v1/chat/completions', None, 'llama3.1'),
 }
-DEFAULT_MODELS = {'claude': 'claude-opus-5-5', **{k: v[2] for k, v in OPENAI_COMPAT.items()}}
+DEFAULT_MODELS = {'claude': 'claude-opus-5-5', **{k: v[2] for k, v in OPENAI_COMPAT.items()}, 'chatgpt': '', 'codex': '', 'claude_code': '', 'agy': '', 'grok_cli': '', 'qwen': ''}
+CLI_MAP = {'codex': 'codex', 'claude_code': 'claude_code', 'agy': 'agy', 'grok_cli': 'grok', 'qwen': 'qwen'}
+if os.getenv('MV_OLLAMA_MODEL'): OPENAI_COMPAT['ollama'] = (OPENAI_COMPAT['ollama'][0], None, os.environ['MV_OLLAMA_MODEL']); DEFAULT_MODELS['ollama'] = os.environ['MV_OLLAMA_MODEL']
 
 class LLMUnavailable(RuntimeError): pass
 
@@ -31,7 +33,15 @@ def active():
     """(provider, model) of the connected AI model, or (None, None)."""
     cfg = connections.get().get('llm') or {}
     p = cfg.get('provider')
+    if p == 'chatgpt' or (not p and os.getenv('MV_DEFAULT_BRAIN', 'chatgpt') == 'chatgpt'):
+        from . import siwc
+        st = siwc.public_status()
+        if st['signed_in'] and st['plan_enabled'] and st['model']: return 'chatgpt', st['model']
+        if p == 'chatgpt': return None, None
     if not p: return None, None
+    if p in CLI_MAP:
+        from . import cli_agents
+        return (p, CLI_MAP[p]) if cli_agents.available(CLI_MAP[p]) else (None, None)
     if p != 'ollama' and not connections.has_key(p): return None, None
     return p, cfg.get('model') or DEFAULT_MODELS.get(p)
 
@@ -49,6 +59,14 @@ def complete_json(system, user, schema=None, max_tokens=16000, provider=None, mo
     p, m = (provider, model) if provider else active()
     if not p: raise LLMUnavailable('לא חובר מודל בינה מלאכותית')
     m = m or DEFAULT_MODELS[p]
+    if p == 'chatgpt':  # ChatGPT plan via Sign in with ChatGPT (Responses API, store:false, stream:true)
+        from . import siwc
+        text = siwc.respond(system + '\nReturn only one valid JSON object, no markdown.' + (('\nJSON schema: ' + json.dumps(schema, ensure_ascii=False)) if schema else ''), user, m or None)
+        return _extract_json(text)
+    if p in CLI_MAP:   # official agent CLI on the user's subscription login
+        from . import cli_agents
+        prompt = system + '\nReturn only one valid JSON object, no markdown, no tools.' + (('\nJSON schema: ' + json.dumps(schema, ensure_ascii=False)) if schema else '') + '\n\nINPUT:\n' + user
+        return _extract_json(cli_agents.run(CLI_MAP[p], prompt))
     if p == 'claude':
         import anthropic
         client = anthropic.Anthropic()  # reads ANTHROPIC_API_KEY loaded from the connection store
@@ -73,6 +91,9 @@ def complete_json(system, user, schema=None, max_tokens=16000, provider=None, mo
     return _extract_json(r.json()['choices'][0]['message']['content'])
 
 def test(provider, model=None):
+    if provider == 'chatgpt' or provider in CLI_MAP:
+        out = complete_json('You are a connection test.', 'Reply with {"ok": true}.', None, max_tokens=2000, provider=provider, model=model)
+        return bool(out.get('ok'))
     out = complete_json('You are a connection test.', 'Reply with {"ok": true}.', {'type': 'object', 'properties': {'ok': {'type': 'boolean'}}, 'required': ['ok'], 'additionalProperties': False} if provider == 'claude' else None,
                         max_tokens=2000, provider=provider, model=model)
     return bool(out.get('ok'))

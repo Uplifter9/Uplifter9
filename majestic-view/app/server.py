@@ -12,7 +12,7 @@ from studio import audio_lab as lab
 from studio.balances import balances
 from studio.quality import plan as quality_plan
 from studio import extensions as ext
-from studio import stock, clip_import, agent, formats, prompt_agent, longform, connections, editor, extras
+from studio import stock, clip_import, agent, formats, prompt_agent, longform, connections, editor, extras, siwc, cli_agents
 from studio.browser_agent import AGENT as BROWSER, installed as browser_installed, has_display
 connections.load_into_env()
 WORK=Path(os.getenv('MV_WORKSPACE',str(ROOT/'workspace'))).resolve(); WORK.mkdir(parents=True,exist_ok=True)
@@ -234,10 +234,13 @@ class Handler(BaseHTTPRequestHandler):
         if path=='/api/connections':
             from studio import llm
             data=connections.summary(BROWSER.status()); p_,m_=llm.active()
-            data.update(llm_active={'provider':p_,'model':m_},browser={'installed':browser_installed(),'display':has_display()},llm_defaults=llm.DEFAULT_MODELS)
+            data.update(llm_active={'provider':p_,'model':m_},browser={'installed':browser_installed(),'display':has_display()},llm_defaults=llm.DEFAULT_MODELS,siwc=siwc.public_status(),cli=cli_agents.status())
             return self.j(data)
         if path=='/fonts/Rubik-Variable.ttf':return self.send_bytes((ROOT/'studio/fonts/Rubik-Variable.ttf').read_bytes(),'font/ttf')
         if path=='/':return self.send_bytes((ROOT/'app/index.html').read_bytes(),'text/html; charset=utf-8')
+        if path in ('/studio','/studio/'):return self.send_bytes((ROOT/'app/classic.html').read_bytes(),'text/html; charset=utf-8')
+        if path=='/api/siwc/status':return self.j(siwc.public_status())
+        if path=='/api/cli/status':return self.j(cli_agents.status())
         if path in ('/manifest.webmanifest','/sw.js','/icon-192.png','/icon-512.png','/extras.js','/media-library.js','/agent.js','/free.html','/offline.html','/tutorial.mp4','/classic.html','/studio6.js','/studio6.css','/planner.html','/agent7.js','/agent7.css'):
             f=ROOT/'app'/path[1:]
             if f.is_file():
@@ -282,6 +285,35 @@ class Handler(BaseHTTPRequestHandler):
         if not self.local():return self.j({'error':'Local origin required'},403)
         try:
             length=int(self.headers.get('Content-Length',0));path=urlsplit(self.path).path
+            if path.startswith('/api/siwc/'):
+                b=json.loads(self.rfile.read(length)) if length else {}
+                if path=='/api/siwc/start':
+                    accts=siwc.accounts(); i=b.get('account_index')
+                    acct=accts[int(i)]['client_id'] if isinstance(i,int) and 0<=i<len(accts) else None
+                    r=siwc.start(acct, open_browser=b.get('open_browser',True)); return self.j({'authorize_url':r['authorize_url']})
+                if path=='/api/siwc/models':return self.j({'models':siwc.models()})
+                if path=='/api/siwc/model':
+                    if not re.fullmatch(r'[A-Za-z0-9._:-]{1,80}',str(b.get('model',''))):raise ValueError('מודל לא תקין')
+                    siwc.set_model(b['model']); connections.update(llm={'provider':'chatgpt','model':b['model']}); return self.j({'ok':True})
+                if path=='/api/siwc/test':
+                    from studio import llm
+                    try:return self.j({'ok':llm.test('chatgpt')})
+                    except Exception as e:return self.j({'ok':False,'error':str(e)[:300]})
+                if path=='/api/siwc/signout':return self.j(siwc.sign_out())
+                raise ValueError('Invalid request')
+            if path in ('/api/agent/manual-prompt','/api/agent/import'):
+                if not 0<length<2_000_000:raise ValueError('Invalid request')
+                body=json.loads(self.rfile.read(length)); s_,notes=prompt_settings({'prompt':str(body.get('message','')),'overrides':body.get('overrides') or {}})
+                if path=='/api/agent/manual-prompt':return self.j({'prompt':prompt_agent.manual_prompt(s_),'notes':notes})
+                board=prompt_agent.parse_manual_board(body.get('json',''))
+                project,plan=prompt_agent.build(s_,routes(),board_override=board)
+                if not plan['can_render']:return self.j({'kind':'blocked','notes':notes,'plan':plan},200)
+                jid=uuid.uuid4().hex;(WORK/jid).mkdir();jobs[jid]={'id':jid,'title':project['title'],'state':'queued','progress':0,'notes':notes,'plan':plan,'kind':'new'};status(jid)
+                def run_import(jid=jid,project=project,s_=s_,plan=plan):
+                    with gate:
+                        try:produce(jid,project,s_,WORK/jid,plan)
+                        except Exception as e:status(jid,state='error',error=str(e)[:600])
+                threading.Thread(target=run_import,daemon=True).start();return self.j(jobs[jid],202)
             if path.startswith('/api/connections/'):
                 if not 0<length<20000:raise ValueError('Invalid request')
                 b=json.loads(self.rfile.read(length)); svc=b.get('service')
@@ -292,8 +324,8 @@ class Handler(BaseHTTPRequestHandler):
                 if path=='/api/connections/llm':
                     from studio import llm
                     if svc not in llm.DEFAULT_MODELS:raise ValueError('מודל לא מוכר')
-                    model=str(b.get('model') or llm.DEFAULT_MODELS[svc])[:120]
-                    if not re.fullmatch(r'[A-Za-z0-9._:/@-]+',model):raise ValueError('שם מודל לא תקין')
+                    model=str(b.get('model') or llm.DEFAULT_MODELS[svc] or '')[:120]
+                    if model and not re.fullmatch(r'[A-Za-z0-9._:/@-]+',model):raise ValueError('שם מודל לא תקין')
                     connections.update(llm={'provider':svc,'model':model})
                     if b.get('test'):
                         try:ok=llm.test(svc,model)

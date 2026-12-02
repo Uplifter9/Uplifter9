@@ -2,8 +2,35 @@
 name: majestic-view-studio
 description: Create, edit, render and verify short or long videos, animated explainers, music visualizers, documentary reels and cinematic scenes using a code-first production engine, multilingual narration, and authorized media from local files, API, MCP or browser. Use when asked to produce actual MP4 video, animation, captions, storyboards, voiceovers or reusable video pipelines; not for a text-only script unless requested.
 metadata:
-  version: "7.0.0"
+  version: "11.0.0"
   language: multilingual
+---
+
+
+# Majestic View 11 — מוח הסוכן במנוי (ChatGPT, CLI רשמיים, העברה ידנית)
+
+הוראות אלה גוברות על הגרסאות הקודמות בנושא חיבור מודל. ראו `VERSION_11_HE.md` ו-`TEST_REPORT_V11.md`.
+
+## ChatGPT במנוי — Sign in with ChatGPT (מנוע המחשב)
+- מימוש לפי התיעוד הרשמי (developers.openai.com/siwc/token-sharing-open-source): host id קבוע (`urn:uuid:`) ← `client_id=dynamic_agent_client` + `agent_name_hint=Majestic View` ברישום הראשון ← callback ב-`http://127.0.0.1:<port>/auth/callback` עם state/nonce/PKCE S256 ← החלפת קוד ב-`https://auth.openai.com/api/accounts/oauth/token` (בלי סוד) ← אימות ID token מול JWKS (issuer, audience = ה-client_id שהונפק, תוקף, nonce) ← שימוש במנוי רק אם הוענק `chatgpt.tokens.use.direct` ← שמירה ב-`~/.config/majestic-view/siwc/` (כתיבה אטומית, 0600).
+- התחברות חוזרת משתמשת ב-client_id שהונפק, עם `id_token_hint` ו-`login_hint`. כמה חשבונות נשמרים בנפרד.
+- רענון לפני תום התוקף, מסונכרן. ביציאה מבטלים את ה-refresh token דרך `revocation_endpoint`.
+- מודלים: `GET https://api.openai.com/v1/models` (רק `visibility:"list"`). אין להמציא slug.
+- הסקה: `POST https://api.openai.com/v1/responses` עם `store:false`, ‏`stream:true`, ‏`input` כמערך ו-`instructions`. הצלחה רק ב-`response.completed`. שגיאות `subscription_sharing_*` מוצגות בעברית. אין שליחה חוזרת אוטומטית ואין מעבר ל-API בתשלום.
+- האסימונים לא נחשפים ל-HTML, ל-APK, לפרומפט, ל-MCP, ללוגים או ל-Git. אין לחשוף את השרת המקומי לאינטרנט. בפרויקט אישי מקומי בלבד; שימוש מסחרי או מאורח דורש את המסלול הרשמי של OpenAI.
+- **לא נבדק מול OpenAI חי** (מהסביבה הזו אין גישה ל-auth.openai.com). נבדק מול שרת הרשאה מדומה עם RSA/JWKS אמיתיים.
+- **ב-Android:** ה-APK בפרויקט הזה **לא כולל** OAuth native. מסלול ה-APK 11 שתואר במסמך המקורי (מאזין TCP בטלפון) לא מומש ולא נבדק כאן.
+
+## סוכני CLI רשמיים (מנוי של הכלי)
+Codex (`codex exec --sandbox read-only --skip-git-repo-check --ephemeral -o`), ‏Claude Code (`claude -p --output-format json`; ‏`--bare` אינו משתמש במנוי, ולכן לא בשימוש), ‏Antigravity (`agy -p --output-format json`), ‏Grok Build (`grok -p --output-format json`), ‏Qwen Code (`qwen -p --output-format json`). כל כלי מופעל רק עם `MV_ENABLE_CODEX` / `MV_ENABLE_CLAUDE_CODE` / `MV_ENABLE_AGY` / `MV_ENABLE_GROK` / `MV_ENABLE_QWEN` = 1, אחרי התחברות בכלי עצמו. הכלי רץ בתיקייה זמנית ריקה, בלי משתני API בסביבה ובלי הרשאות כלים נוספות. האולפן לא קורא את קובצי ההתחברות של הכלים. האולפן אינו יכול לאמת את מסלול החיוב בתצורת הכלי, ולכן אין הבטחה לחינם.
+
+## העברה ידנית מכל צ'אט
+"העתק הנחיה" ← הדבקה בצ'אט כלשהו (ChatGPT, ‏Claude, ‏Gemini, ‏Grok, ‏Meta AI, ‏Perplexity, ‏DeepSeek) ← הדבקת ה-JSON חזרה ← "ייבא והפק". ה-JSON נבדק ומתוקן (סגנון לא מוכר הופך ל-aurora).
+
+## עוד
+- ‏`MV_OLLAMA_MODEL` קובע את מודל Ollama המקומי. ‏`MV_DEFAULT_BRAIN=chatgpt` (ברירת מחדל): אם מחוברים ל-ChatGPT במנוי ונבחר מודל, הוא מוח הסוכן. אם לא, הסוכן עובד בלי מודל ("קוד בלבד" או תסריט או ויקיפדיה).
+- האולפן המלא זמין גם ב-`/studio`.
+
 ---
 
 # Majestic View — Universal AI Video Studio 5.0

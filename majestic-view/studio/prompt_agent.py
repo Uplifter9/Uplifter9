@@ -265,7 +265,7 @@ def _scene_from_llm(b, i, s):
     return sc
 
 
-def build(s, config=None, use_llm=False, log=None):
+def build(s, config=None, use_llm=False, log=None, board_override=None):
     """Settings -> (project dict, plan dict). use_llm=True lets the connected model write the storyboard."""
     F = FORMATS[s['format']]; topic = s['topic']; seconds = s['seconds']; warnings = []; log = log or (lambda *a: None)
     per = SCENE_SECONDS.get(s['format'], 6.0); n_wanted = max(2, round(seconds / per))
@@ -273,7 +273,9 @@ def build(s, config=None, use_llm=False, log=None):
     chapters = max(1, math.ceil(seconds / CHAPTER_SECONDS)) if long_form else 1
     board, source, title, mood_llm = None, 'outline', topic, None
     from . import llm
-    if s['script']:
+    if board_override:
+        board = board_override['scenes']; title = board_override.get('title') or topic; mood_llm = board_override.get('mood'); source = 'manual'
+    elif s['script']:
         source = 'script'
     elif use_llm and s.get('use_llm', True) and llm.available():
         try:
@@ -345,7 +347,7 @@ def build(s, config=None, use_llm=False, log=None):
             sc = scenes[i]; sc['generate'] = {'provider': s['video_provider'], 'prompt': sc.get('generate_prompt') or gen_prompt(s, sc)}; gen.append(sc['id'])
             if sc.get('title') or sc.get('narration'): sc['overlay_title'] = (sc.get('title') or sc.get('narration'))[:110]
     voice = s['voice']
-    if voice == 'auto': voice = 'edge' if (s['format'] in NARRATED and source in ('script', 'ai', 'wikipedia')) else 'none'
+    if voice == 'auto': voice = 'edge' if (s['format'] in NARRATED and source in ('script', 'ai', 'wikipedia', 'manual')) else 'none'
     if voice != 'none' and source == 'outline' and use_llm:
         voice = 'none'; warnings.append('הקריינות כובתה: אין תוכן לקריינות (רק שלד כותרות). הדביקו תסריט או חברו מודל AI, ואז "תוסיף קריינות".')
     mood = s['mood'] if s.get('mood') else (mood_llm if mood_llm in MOODS else pick_mood(s['request'], s['format']))
@@ -379,3 +381,26 @@ def gen_prompt(s, sc):
             'story': 'storybook illustration, warm colors', 'music': 'music video, neon, dynamic camera', 'realistic': 'photorealistic, cinematic', 'travel': 'aerial travel footage, golden hour',
             'kids': 'colorful friendly 3D animation', 'illustrated': 'hand-painted illustration, gentle camera move'}.get(s['format'], 'cinematic, modern, smooth camera motion')
     return f"{s['topic']} — {base}. {look}. aspect {s['ratio']}. no text, no logos."
+
+
+def manual_prompt(s):
+    """Text to paste into any chat app (ChatGPT, Claude, Gemini, Grok, Meta AI, Perplexity…) on the user's own plan."""
+    from .llm import BOARD_SYSTEM, BOARD_SCHEMA
+    import json as _j
+    per = SCENE_SECONDS.get(s['format'], 6.0); n = max(2, round(s['seconds'] / per))
+    return (BOARD_SYSTEM + "\n\nReturn ONLY one JSON object matching this JSON Schema (no markdown, no comments):\n" + _j.dumps(BOARD_SCHEMA, ensure_ascii=False) +
+            "\n\nRequest:\n" + _j.dumps({'request': s['request'], 'video_type': s['format'], 'language': s['language'], 'total_seconds': s['seconds'], 'scene_count': n}, ensure_ascii=False))
+
+def parse_manual_board(text):
+    """Accept the JSON the user pasted back (tolerates ```json fences and surrounding text); validate shape."""
+    import json as _j
+    from .llm import _extract_json, STYLES_FOR_LLM
+    data = _extract_json(text) if isinstance(text, str) else text
+    if isinstance(data, list): data = {'scenes': data}
+    scenes = [x for x in (data.get('scenes') or []) if isinstance(x, dict)][:4000]
+    if not scenes: raise ValueError('לא נמצאו סצנות ב-JSON')
+    for x in scenes:
+        if x.get('style') not in STYLES_FOR_LLM: x['style'] = 'aurora'
+        for k in ('title', 'subtitle', 'narration', 'unit', 'image_query', 'scene_kind', 'generate_prompt'): x[k] = str(x.get(k) or '')[:2000]
+        for k in ('values', 'labels', 'items'): x[k] = x.get(k) if isinstance(x.get(k), list) else []
+    return {'title': str(data.get('title') or '')[:200], 'mood': str(data.get('mood') or ''), 'scenes': scenes}

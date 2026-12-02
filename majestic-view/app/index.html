@@ -72,7 +72,27 @@
     <p class="sub">מחברים פעם אחת — זה נשמר. מפתחות נשמרים רק במחשב שלכם (providers/secrets.local.json) ואינם נשלחים לדפדפן.</p>
 
     <section class="block">
-      <h3>🧠 מודל בינה מלאכותית <small>כותב תסריט וסטוריבורד, מבין תיקונים ומוביל את הדפדפן האוטונומי</small></h3>
+      <h3>💬 ChatGPT במנוי שלכם <small>Sign in with ChatGPT — בלי מפתח API; השימוש נספר במכסת המנוי</small></h3>
+      <div class="card siwc" id="siwcCard"></div>
+    </section>
+
+    <section class="block">
+      <h3>🖥️ סוכני CLI רשמיים במחשב <small>Codex, ‏Claude Code, ‏Antigravity (Gemini), ‏Grok Build, ‏Qwen Code — על ההתחברות שלכם לכלי</small></h3>
+      <div class="grid" id="cliGrid"></div>
+    </section>
+
+    <section class="block">
+      <h3>📋 העברה ידנית מכל צ'אט <small>ChatGPT, ‏Claude, ‏Gemini, ‏Grok, ‏Meta AI, ‏Perplexity, ‏DeepSeek — באפליקציה שאתם כבר משלמים עליה</small></h3>
+      <div class="card manual">
+        <div class="row"><input id="manReq" placeholder="מה הסרטון? למשל: סרטון הסבר על מחזור המים, דקה" style="direction:rtl"><button class="btn" id="manCopy">1. העתק הנחיה</button></div>
+        <p class="sub">2. הדביקו את ההנחיה בצ'אט שאתם אוהבים ושלחו. 3. העתיקו את ה-JSON שהוא מחזיר והדביקו כאן:</p>
+        <textarea id="manJson" rows="5" placeholder='{"title": "...", "mood": "...", "scenes": [...]}' style="direction:ltr;width:100%;border:1px solid var(--line);border-radius:12px;padding:10px;background:rgba(10,10,30,.6)"></textarea>
+        <div class="row"><button class="btn" id="manImport">4. ייבא והפק סרטון</button></div>
+      </div>
+    </section>
+
+    <section class="block">
+      <h3>🧠 מודל בינה מלאכותית (API) <small>כותב תסריט וסטוריבורד, מבין תיקונים ומוביל את הדפדפן האוטונומי</small></h3>
       <div class="grid" id="llmGrid"></div>
       <details class="faq"><summary>זה עולה כסף? אפשר להשתמש במנוי שכבר יש לי?</summary>
         <ul>

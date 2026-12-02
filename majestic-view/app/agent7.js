@@ -123,7 +123,7 @@ function mic() {
 /* ---------- connections ---------- */
 async function loadConn() {
   try { S.conn = await api('/api/connections'); } catch (e) { return toast(e.message); }
-  const c = S.conn, llmIds = ['claude', 'openai', 'gemini', 'grok', 'openrouter', 'ollama'];
+  const c = S.conn;
   const act = c.llm_active || {}; $('connDot').classList.toggle('ok', !!act.provider);
   $('llmGrid').innerHTML = c.services.filter(s => s.kind === 'llm').map(s => {
     const on = act.provider === s.id; const keyOk = s.routes.api;
@@ -139,7 +139,7 @@ async function loadConn() {
       toast(b.dataset.act === 'test' ? (r.ok ? '✓ החיבור עובד' : 'החיבור נכשל: ' + (r.error || '')) : 'המודל הופעל'); loadConn();
     } catch (e) { toast(e.message); }
   }));
-  renderSvc(document.querySelector('#filters .on').dataset.k);
+  renderSvc(document.querySelector('#filters .on').dataset.k); renderSiwc(); renderCli();
   $('provider').innerHTML = c.services.filter(s => s.kind === 'video' || s.kind === 'image').map(s => `<option value="${s.id}" ${c.video_provider === s.id ? 'selected' : ''}>${esc(s.name)}${Object.values(s.routes).some(Boolean) ? ' ✓' : ''}</option>`).join('');
 }
 function renderSvc(kind) {
@@ -171,6 +171,60 @@ function mcpDialog(id) {
   $('dlg').showModal();
   $('mSave').onclick = async e => { e.preventDefault(); try { await api('/api/connections/mcp', { service: id, transport: 'http', url: $('mUrl').value.trim(), tool: $('mTool').value.trim(), result_field: $('mField').value.trim(), result_kind: $('mKind').value }); $('dlg').close(); toast('MCP נשמר'); loadConn(); } catch (er) { toast(er.message); } };
   $('mDel').onclick = async () => { await api('/api/connections/mcp', { service: id, remove: true }); $('dlg').close(); loadConn(); };
+}
+
+/* ---------- ChatGPT plan (Sign in with ChatGPT) ---------- */
+let siwcPoll = null;
+async function renderSiwc() {
+  let st; try { st = await api('/api/siwc/status'); } catch (e) { return; }
+  const c = $('siwcCard');
+  const accts = st.accounts.map((a, i) => `<div class="row" style="align-items:center"><span class="badge ${a.active ? 'ok' : ''}">${esc(a.email || 'חשבון')}${a.active ? ' · פעיל' : ''}${a.plan_enabled ? '' : ' · בלי הרשאת מנוי'}</span><button class="btn sec" data-reauth="${i}">${a.signed_in ? 'החלף לחשבון' : 'התחבר שוב'}</button></div>`).join('');
+  c.innerHTML = `<h4>ChatGPT <span class="badge ${st.signed_in && st.plan_enabled ? 'ok' : ''}">${st.signed_in ? (st.plan_enabled ? '✓ מחובר עם מנוי' : 'מחובר — שימוש במנוי לא אושר') : st.pending ? 'ממתין לאישור בדפדפן…' : 'לא מחובר'}</span></h4>
+    ${st.signed_in ? `<div class="row"><select id="siwcModel"><option value="">טוען מודלים מהחשבון…</option></select><button class="btn" id="siwcTest">בדוק חיבור</button><button class="btn sec" id="siwcOut">התנתק</button></div>` : ''}
+    <div class="row"><button class="btn siwc-btn" id="siwcGo">${st.accounts.length ? 'הוסף חשבון ChatGPT' : 'Continue with ChatGPT'}</button></div>
+    ${accts}
+    <p class="sub">נפתח דף ההתחברות הרשמי של OpenAI בדפדפן. אתם מאשרים שם (לא מקלידים סיסמה באולפן). האסימונים נשמרים רק במחשב (‎~/.config/majestic-view/siwc‎, הרשאות בעלים בלבד). המודלים נשלפים מהחשבון שלכם; זמינות אינה מובטחת. במנוי Plus מגבלת 5 השעות משותפת לכל האפליקציות. מעקב והגבלה: ChatGPT ← Settings ← Usage. אין מעבר אוטומטי ל-API בתשלום.</p>`;
+  $('siwcGo').onclick = () => siwcStart(null);
+  c.querySelectorAll('[data-reauth]').forEach(b => b.onclick = () => siwcStart(+b.dataset.reauth));
+  if (st.signed_in) {
+    $('siwcOut').onclick = async () => { const r = await api('/api/siwc/signout', {}); toast(r.revoked ? 'התנתקתם והסשן בוטל' : 'התנתקתם מקומית; ביטול מרחוק לא אושר — אפשר לנתק ב-ChatGPT Settings'); renderSiwc(); loadConn(); };
+    $('siwcTest').onclick = async () => { toast('בודק…'); const r = await api('/api/siwc/test', {}); toast(r.ok ? '✓ ChatGPT עונה דרך המנוי' : 'נכשל: ' + (r.error || '')); };
+    if (st.plan_enabled) api('/api/siwc/models', {}).then(r => { const sel = $('siwcModel'); sel.innerHTML = r.models.map(m => `<option value="${esc(m.slug)}" ${m.slug === st.model ? 'selected' : ''}>${esc(m.display_name)}</option>`).join('') || '<option>אין מודלים זמינים</option>';
+      sel.onchange = async () => { await api('/api/siwc/model', { model: sel.value }); toast('המודל נבחר — ChatGPT הוא מוח הסוכן'); loadConn(); }; if (!st.model && r.models[0]) sel.onchange(); }).catch(e => { $('siwcModel').innerHTML = `<option>${esc(e.message)}</option>`; });
+  }
+}
+async function siwcStart(index) {
+  try {
+    const r = await api('/api/siwc/start', { account_index: index, open_browser: false });
+    window.open(r.authorize_url, '_blank', 'noopener'); toast('אשרו בדף של OpenAI וחזרו לכאן');
+    clearInterval(siwcPoll); let n = 0;
+    siwcPoll = setInterval(async () => { const st = await api('/api/siwc/status').catch(() => null); if (++n > 100 || (st && !st.pending)) { clearInterval(siwcPoll); renderSiwc(); loadConn(); } }, 2000);
+    renderSiwc();
+  } catch (e) { toast(e.message); }
+}
+async function renderCli() {
+  let list; try { list = await api('/api/cli/status'); } catch { return; }
+  const act = (S.conn && S.conn.llm_active) || {}; const idMap = { codex: 'codex', claude_code: 'claude_code', agy: 'agy', grok: 'grok_cli', qwen: 'qwen' };
+  $('cliGrid').innerHTML = list.map(c => `<div class="card ${act.provider === idMap[c.id] ? 'active' : ''}"><h4>${esc(c.name)}<a href="${esc(c.doc)}" target="_blank" rel="noopener">תיעוד ↗</a></h4>
+    <div class="badges"><span class="badge ${c.installed ? 'ok' : ''}">${c.installed ? '✓ מותקן' : 'לא מותקן'}</span><span class="badge ${c.enabled ? 'ok' : ''}">${c.enabled ? '✓ מופעל' : 'כבוי'}</span></div>
+    <p class="sub" style="margin:0">התחברות בכלי: <code>${esc(c.login)}</code><br>הפעלה: <code>${esc(c.env)}=1</code> לפני <code>python app/server.py</code></p>
+    <div class="row"><button class="btn" data-cli="${idMap[c.id]}" ${c.installed && c.enabled ? '' : 'disabled'}>השתמש כמוח</button><button class="btn sec" data-clitest="${idMap[c.id]}" ${c.installed && c.enabled ? '' : 'disabled'}>בדוק</button></div></div>`).join('');
+  $('cliGrid').querySelectorAll('[data-cli]').forEach(b => b.onclick = async () => { await api('/api/connections/llm', { service: b.dataset.cli }); toast('הסוכן ישתמש בכלי הזה'); loadConn(); });
+  $('cliGrid').querySelectorAll('[data-clitest]').forEach(b => b.onclick = async () => { toast('בודק…'); const r = await api('/api/connections/llm', { service: b.dataset.clitest, test: true }); toast(r.ok ? '✓ עובד' : 'נכשל: ' + (r.error || '')); });
+}
+async function manualCopy() {
+  const req = $('manReq').value.trim() || $('msg').value.trim(); if (!req) return toast('כתבו קודם מה הסרטון');
+  try { const r = await api('/api/agent/manual-prompt', { message: req }); await navigator.clipboard.writeText(r.prompt).catch(() => { }); $('manJson').placeholder = 'ההנחיה הועתקה. הדביקו אותה בצ\'אט, ואת התשובה (JSON) כאן'; toast('ההנחיה הועתקה — הדביקו בצ\'אט שלכם'); S.manualPrompt = r.prompt; }
+  catch (e) { toast(e.message); }
+}
+async function manualImport() {
+  const req = $('manReq').value.trim() || $('msg').value.trim(); const js = $('manJson').value.trim(); if (!req || !js) return toast('צריך גם בקשה וגם JSON');
+  try {
+    const j = await api('/api/agent/import', { message: req, json: js });
+    showView('agent'); addMsg('me', esc(req) + '\n📋 (סטוריבורד שיובא מצ\'אט חיצוני)');
+    const b = addMsg('ai', `<p>ייבאתי את הסטוריבורד ומפיק סרטון מלא עם סאונד.</p>${notesHtml(j.notes)}${boardHtml(j.plan)}${j.kind === 'blocked' ? warnHtml(j.plan) : ''}`);
+    if (j.id) watch(j.id, b, true);
+  } catch (e) { toast(e.message); }
 }
 
 /* ---------- library ---------- */
@@ -211,6 +265,7 @@ document.addEventListener('DOMContentLoaded', async () => {
   };
   document.querySelectorAll('.tab[data-view]').forEach(t => t.onclick = () => showView(t.dataset.view));
   $('filters').querySelectorAll('button').forEach(b => b.onclick = () => { $('filters').querySelectorAll('button').forEach(x => x.classList.toggle('on', x === b)); renderSvc(b.dataset.k); });
+  $('manCopy').onclick = manualCopy; $('manImport').onclick = manualImport;
   loadConn();
   try { const c = await api('/api/connections'); S.route = c.default_route || 'auto'; $('routeSeg').querySelectorAll('button').forEach(b => b.classList.toggle('on', b.dataset.v === S.route)); } catch { }
   if ('serviceWorker' in navigator) navigator.serviceWorker.register('/sw.js').catch(() => { });
