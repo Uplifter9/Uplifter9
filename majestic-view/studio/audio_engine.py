@@ -15,22 +15,22 @@ SR = 44100
 NOTE = {'C': 0, 'C#': 1, 'D': 2, 'D#': 3, 'E': 4, 'F': 5, 'F#': 6, 'G': 7, 'G#': 8, 'A': 9, 'A#': 10, 'B': 11}
 MAJOR = [0, 2, 4, 5, 7, 9, 11]; MINOR = [0, 2, 3, 5, 7, 8, 10]
 MOODS = {  # tempo, key, scale, progression (scale degrees), drums, arp, lead, brightness
-    'cinematic':  dict(bpm=84,  key='D',  scale=MINOR, prog=[0, 5, 2, 6], drums='cinema', arp=True,  lead=False, bright=.35, name='קולנועי'),
-    'epic':       dict(bpm=92,  key='C',  scale=MINOR, prog=[0, 5, 3, 4], drums='epic',   arp=True,  lead=True,  bright=.45, name='אפי'),
-    'upbeat':     dict(bpm=118, key='G',  scale=MAJOR, prog=[0, 4, 5, 3], drums='pop',    arp=True,  lead=True,  bright=.7,  name='אנרגטי'),
-    'corporate':  dict(bpm=108, key='C',  scale=MAJOR, prog=[0, 5, 3, 4], drums='pop',    arp=True,  lead=False, bright=.6,  name='תאגידי'),
-    'electronic': dict(bpm=124, key='A',  scale=MINOR, prog=[0, 5, 6, 4], drums='edm',    arp=True,  lead=True,  bright=.75, name='אלקטרוני'),
+    'cinematic':  dict(bpm=84,  key='D',  scale=MINOR, prog=[0, 5, 2, 6], drums='cinema', arp=True,  lead=False, bright=.35, name='קולנועית'),
+    'epic':       dict(bpm=92,  key='C',  scale=MINOR, prog=[0, 5, 3, 4], drums='epic',   arp=True,  lead=True,  bright=.45, name='אפית'),
+    'upbeat':     dict(bpm=118, key='G',  scale=MAJOR, prog=[0, 4, 5, 3], drums='pop',    arp=True,  lead=True,  bright=.7,  name='אנרגטית'),
+    'corporate':  dict(bpm=108, key='C',  scale=MAJOR, prog=[0, 5, 3, 4], drums='pop',    arp=True,  lead=False, bright=.6,  name='עסקית'),
+    'electronic': dict(bpm=124, key='A',  scale=MINOR, prog=[0, 5, 6, 4], drums='edm',    arp=True,  lead=True,  bright=.75, name='אלקטרונית'),
     'lofi':       dict(bpm=78,  key='F',  scale=MAJOR, prog=[1, 4, 0, 5], drums='lofi',   arp=False, lead=False, bright=.25, name='לו-פיי'),
     'ambient':    dict(bpm=70,  key='E',  scale=MAJOR, prog=[0, 3, 5, 4], drums=None,     arp=True,  lead=False, bright=.3,  name='אמביינט'),
-    'calm':       dict(bpm=72,  key='D',  scale=MAJOR, prog=[0, 4, 5, 3], drums=None,     arp=False, lead=False, bright=.2,  name='רגוע'),
-    'playful':    dict(bpm=112, key='F',  scale=MAJOR, prog=[0, 3, 4, 0], drums='pop',    arp=True,  lead=True,  bright=.8,  name='שובב'),
-    'dramatic':   dict(bpm=96,  key='C#', scale=MINOR, prog=[0, 6, 5, 4], drums='cinema', arp=True,  lead=False, bright=.4,  name='דרמטי'),
+    'calm':       dict(bpm=72,  key='D',  scale=MAJOR, prog=[0, 4, 5, 3], drums=None,     arp=False, lead=False, bright=.2,  name='רגועה'),
+    'playful':    dict(bpm=112, key='F',  scale=MAJOR, prog=[0, 3, 4, 0], drums='pop',    arp=True,  lead=True,  bright=.8,  name='שובבה'),
+    'dramatic':   dict(bpm=96,  key='C#', scale=MINOR, prog=[0, 6, 5, 4], drums='cinema', arp=True,  lead=False, bright=.4,  name='דרמטית'),
 }
-MOOD_WORDS = {'epic': ['אפי', 'אפית', 'epic', 'הרואי', 'טריילר', 'trailer'], 'upbeat': ['אנרגטי', 'שמח', 'קצבי', 'upbeat', 'happy', 'ריל', 'טיקטוק'],
-              'corporate': ['תאגידי', 'עסקי', 'מקצועי', 'corporate', 'פרסומת', 'מוצר'], 'electronic': ['אלקטרוני', 'טכנו', 'electronic', 'edm', 'ניאון', 'הייטק', 'טכנולוגיה'],
-              'lofi': ['לו-פיי', 'לופיי', 'lofi', 'lo-fi', 'רגוע ללימוד', 'לימוד'], 'ambient': ['אמביינט', 'ambient', 'חלל', 'מדיטציה', 'טבע'],
-              'calm': ['רגוע', 'שקט', 'calm', 'רך', 'עדין', 'ילדים', 'שינה'], 'playful': ['שובב', 'מצחיק', 'ילדותי', 'playful', 'fun', 'הומור'],
-              'dramatic': ['דרמטי', 'מתח', 'dramatic', 'מסתורי', 'אפל'], 'cinematic': ['קולנועי', 'cinematic', 'דוקו', 'דוקומנטרי', 'היסטוריה']}
+MOOD_WORDS = {'epic': ['אפיות', 'הירואית', 'אפי', 'אפית', 'epic', 'הרואי', 'טריילר', 'trailer'], 'upbeat': ['אנרגטית', 'שמחה', 'קצבית', 'עליזה', 'אנרגטי', 'שמח', 'קצבי', 'upbeat', 'happy', 'ריל', 'טיקטוק'],
+              'corporate': ['תאגידית', 'עסקית', 'מקצועית', 'תאגידי', 'עסקי', 'מקצועי', 'corporate', 'פרסומת', 'מוצר'], 'electronic': ['אלקטרונית', 'טכנולוגית', 'אלקטרוני', 'טכנו', 'electronic', 'edm', 'ניאון', 'הייטק', 'טכנולוגיה'],
+              'lofi': ['לופי', 'לו-פיי', 'לופיי', 'lofi', 'lo-fi', 'רגוע ללימוד', 'לימוד'], 'ambient': ['אמביינטית', 'חללית', 'אמביינט', 'ambient', 'חלל', 'מדיטציה', 'טבע'],
+              'calm': ['רגועה', 'שקטה', 'רכה', 'עדינה', 'רגוע', 'שקט', 'calm', 'רך', 'עדין', 'ילדים', 'שינה'], 'playful': ['שובבה', 'מצחיקה', 'ילדותית', 'שובב', 'מצחיק', 'ילדותי', 'playful', 'fun', 'הומור'],
+              'dramatic': ['דרמטית', 'מותחת', 'מסתורית', 'אפלה', 'דרמטי', 'מתח', 'dramatic', 'מסתורי', 'אפל'], 'cinematic': ['קולנועית', 'קולנועי', 'cinematic', 'דוקו', 'דוקומנטרי', 'היסטוריה']}
 FORMAT_MOOD = {'reel': 'upbeat', 'promo': 'corporate', 'documentary': 'cinematic', 'trailer': 'epic', 'story': 'playful', 'course': 'lofi', 'tutorial': 'corporate',
                'news': 'dramatic', 'data': 'electronic', 'quote': 'ambient', 'event': 'upbeat', 'slideshow': 'cinematic', 'kinetic': 'electronic', 'explainer': 'corporate',
                'listicle': 'upbeat', 'podcast': 'lofi', 'cinema3d': 'epic', 'realistic': 'cinematic', 'lyric': 'electronic', 'illustrated': 'calm', 'meditation': 'ambient',

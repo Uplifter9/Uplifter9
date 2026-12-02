@@ -8,6 +8,12 @@ ORDER=('mcp','browser','api')
 def installed(name):return importlib.util.find_spec(name) is not None
 def readiness(config,provider,route):
     if route not in ORDER:return False,'Unknown route'
+    from . import connections
+    st=connections.service_state(provider)
+    if route=='browser' and st.get('browser_connected'):
+        return (True,'Connected in the studio browser') if installed('playwright') else (False,'Install Playwright')
+    if route=='api' and provider in connections.SERVICES and connections.SERVICES[provider].get('env') and connections.has_key(provider) and config.get(provider,{}).get('api',{}).get('enabled'):
+        return True,'API key stored; endpoint configured'
     spec=config.get(provider,{}).get(route,{})
     if route=='api' and provider in ('elevenlabs','cartesia'):
         p=provider.upper();return (True,'API credentials present; live call not tested') if os.getenv(p+'_API_KEY') and os.getenv(p+'_VOICE_ID') else (False,'API key and voice ID required')
@@ -27,14 +33,17 @@ def readiness(config,provider,route):
         if not v or (isinstance(v,str) and v.startswith(('SET_','DISCOVER_'))):return False,'Missing verified '+k
     return True,'Configured; not a live connection test'
 def choose(config,provider,route='auto'):
-    if provider not in SITES:raise ValueError('Unknown provider')
+    if provider not in _sites():raise ValueError('Unknown provider')
     choices=ORDER if route=='auto' else (route,)
     for r in choices:
         ok,reason=readiness(config,provider,r)
         if ok:return r
     raise ValueError(f'{provider}: no ready {route} route. Configure MCP/browser/API or import media manually.')
+def _sites():
+    from . import connections
+    d=dict(SITES); d.update({k:v.get('site') for k,v in connections.SERVICES.items() if v['kind'] in ('video','image','music','voice')}); return d
 def catalog(config):
-    return [{'provider':p,'browser_url':url,'routes':{r:{'ready':ok,'detail':why} for r in ORDER for ok,why in [readiness(config,p,r)]}} for p,url in SITES.items()]
+    return [{'provider':p,'browser_url':url,'routes':{r:{'ready':ok,'detail':why} for r in ORDER for ok,why in [readiness(config,p,r)]}} for p,url in _sites().items()]
 def plan(config,p,kind):
     """Resolve routes before any external calls; preserve requested provider and cost gate."""
     p=dict(p); decisions=[]

@@ -27,7 +27,7 @@ def json_write(p,obj):
 def clock(t):
     ms=round(max(t,0)*1000); h,ms=divmod(ms,3600000); m,ms=divmod(ms,60000); s,ms=divmod(ms,1000); return f'{h:02}:{m:02}:{s:02},{ms:03}'
 
-STYLES=['explainer','cardboard','painted','3d','cinema3d','realistic','music','custom','aurora','kinetic','infographic','listicle','quote','title','kenburns','lyrics','news','timeline','compare','countdown']
+STYLES=['explainer','cardboard','painted','3d','cinema3d','realistic','music','custom','aurora','kinetic','infographic','listicle','quote','title','kenburns','lyrics','news','timeline','compare','countdown','illustration','process']
 def validate(p):
     if not isinstance(p,dict): raise ValueError('Project must be an object')
     if not isinstance(p.get('scenes'),list) or not p['scenes']: raise ValueError('scenes must be a nonempty list')

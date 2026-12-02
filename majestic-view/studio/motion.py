@@ -11,7 +11,7 @@ from pathlib import Path
 from PIL import Image, ImageDraw, ImageFont, ImageFilter, ImageOps, ImageChops
 
 MOTION_STYLES = ('aurora', 'kinetic', 'infographic', 'listicle', 'quote', 'title', 'kenburns',
-                 'lyrics', 'news', 'timeline', 'compare', 'countdown')
+                 'lyrics', 'news', 'timeline', 'compare', 'countdown', 'illustration', 'process')
 FONT_FILE = Path(__file__).with_name('fonts') / 'Rubik-Variable.ttf'
 RTL = re.compile(r'[֐-ࣿיִ-﷿ﹰ-﻿]')
 
@@ -191,6 +191,8 @@ def make(style, s, p, w, h, still=None, energy=None):
 
     def finish(canvas, t, dur):
         chrome(canvas, s, p, t, dur, accent, z)
+        if s.get('credit') and still:
+            cr = text_img('צילום: ' + str(s['credit'])[:110], z * .019, 400, (235, 238, 250), 0); paste(canvas, cr, w * .035, h * .935, .8, anchor='lb')
         return canvas.convert('RGB')
 
     if style == 'aurora' or style == 'kenburns':
@@ -209,6 +211,47 @@ def make(style, s, p, w, h, still=None, energy=None):
                     spr = text_img(subtitle, z * .036, 400, (220, 228, 245), int(w * .78)); paste(c, spr, w / 2, h * .3 + th + z * .02, life(t, dur, .45, .7), anchor='mt')
                 q = ImageDraw.Draw(c); lw = w * .18 * ease_out_expo(window(t, .3, .9)) * life(t, dur, 0, .01)
                 q.rounded_rectangle((w / 2 - lw / 2, h * .27, w / 2 + lw / 2, h * .27 + max(3, z * .006)), radius=4, fill=accent + (230,))
+            return finish(c, t, dur)
+        return draw
+
+    if style == 'illustration':
+        from .illustrate import Illustration
+        ill = Illustration(w, h, ' '.join([title, subtitle, narration, str(s.get('scene_hint', ''))]), seed, s.get('scene_kind'), s.get('time_of_day'))
+        def draw(t, dur):
+            c = ill.frame(t, dur); c.alpha_composite(bg.vignette)
+            if title:
+                spr = text_img(title, z * .062, 800, (255, 255, 255), int(w * .8)); sub = text_img(subtitle, z * .032, 400, (235, 238, 250), int(w * .78)) if subtitle else None
+                ch = spr.height + (sub.height if sub else 0) + z * .03; card = glass(min(w * .9, max(spr.width, sub.width if sub else 0) + z * .08), ch, z * .03, (10, 12, 28, 120), (255, 255, 255, 50))
+                y = h * .07 + (1 - ease_out_cubic(window(t, .3, .8))) * -z * .06; a = life(t, dur, .3)
+                paste(c, card, w / 2, y, a, anchor='mt'); paste(c, spr, w / 2, y + z * .012, a, anchor='mt')
+                if sub: paste(c, sub, w / 2, y + z * .012 + spr.height * .9, a, anchor='mt')
+            return finish(c, t, dur)
+        return draw
+
+    if style == 'process':
+        steps = [str(x) for x in s.get('items', [])][:6] or [x.strip() for x in re.split(r'[,،;→>]|\s(?:ואז|אחר כך|then)\s', narration) if x.strip()][:6] or [title]
+        def draw(t, dur):
+            c = bg.frame(t, dur, .04, darken); q = ImageDraw.Draw(c); rtl = is_rtl(title + ''.join(steps))
+            title_block(c, title, h * .1, z, w, t, dur, size=.058)
+            n = len(steps); vertical = h > w * 1.1; per = max(.35, (dur - 1.2) / max(1, n))
+            for i, st in enumerate(steps):
+                k = ease_out_back(window(t, .5 + i * per, .5)); a = clamp(window(t, .45 + i * per, .3)) * life(t, dur, 0, .01)
+                if vertical: x, y = w / 2, h * (.3 + .6 * (i + .5) / n)
+                else:
+                    f = (i + .5) / n; x = w * (.92 - .84 * f) if rtl else w * (.08 + .84 * f); y = h * .55
+                r = z * .055 * (.6 + .4 * k)
+                if i < n - 1:
+                    if vertical: x2, y2 = w / 2, h * (.3 + .6 * (i + 1.5) / n)
+                    else:
+                        f2 = (i + 1.5) / n; x2 = w * (.92 - .84 * f2) if rtl else w * (.08 + .84 * f2); y2 = y
+                    pr = ease_in_out(window(t, .8 + i * per, per * .8))
+                    if pr > 0: q.line((x, y, x + (x2 - x) * pr, y + (y2 - y) * pr), fill=accent + (200,), width=max(3, int(z * .006)))
+                if a > 0:
+                    q.ellipse((x - r, y - r, x + r, y + r), fill=accent + (int(235 * a),), outline=(255, 255, 255, int(200 * a)), width=2)
+                    paste(c, text_img(str(i + 1), z * .05, 900, (14, 16, 32), 0), x, y, a)
+                    lab = text_img(st, z * .038, 600, (240, 244, 255), int(w * (.7 if vertical else .9 / n)))
+                    if vertical: paste(c, lab, x + (-r - z * .03 if rtl else r + z * .03), y, a, anchor='rm' if rtl else 'lm')
+                    else: paste(c, lab, x, y + r + z * .03, a, anchor='mt')
             return finish(c, t, dur)
         return draw
 

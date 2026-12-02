@@ -13,6 +13,29 @@ from .core import json_write, probe, clock, ff, digest
 
 ROOT = Path(__file__).resolve().parents[1]
 
+def acquire_photos(project, out, log=print):
+    """Scenes with photo_query get a real, openly licensed photo; failures fall back to an illustration."""
+    from . import photos
+    used, credits, report = set(), [], []
+    for sc in project['scenes']:
+        q = sc.pop('photo_query', None)
+        if not q or sc.get('image') or sc.get('clip'): continue
+        got = None
+        try:
+            for item in photos.search(q, 6):
+                if item['url'] in used: continue
+                try: path = photos.download(item, out / 'photos'); got = (item, path); break
+                except Exception as e: log(f"photo skip: {str(e)[:80]}")
+        except Exception as e: log(f"photo search failed: {str(e)[:100]}")
+        if got:
+            item, path = got; used.add(item['url']); sc['image'] = str(path); sc['credit'] = photos.credit_line(item)
+            sc['source_provenance'] = {'provider': item['provider'], 'license': item['license'], 'author': item['author'], 'source': item['source']}
+            credits.append(f"{sc['id']}: {item.get('title', '')} — {item['author']} — {item['license']} — {item['source']}"); report.append({'scene': sc['id'], 'state': 'photo', 'provider': item['provider']})
+        else:
+            sc['style'] = 'illustration'; sc['scene_hint'] = q; report.append({'scene': sc['id'], 'state': 'illustration_fallback'})
+    if credits: (out / 'credits.txt').write_text('קרדיטים לתמונות (רישיונות חופשיים)\n' + '\n'.join(credits) + '\n', encoding='utf-8')
+    return report
+
 def acquire_generative(project, out, config, route, authorized, log=print):
     from .majestic import provider_media
     report = []
@@ -23,7 +46,12 @@ def acquire_generative(project, out, config, route, authorized, log=print):
         if target.exists() and target.stat().st_size > 0:
             sc['clip'] = str(target); sc['clip_fit'] = 'cover'; report.append({'scene': sc['id'], 'state': 'cached'}); continue
         try:
-            path = provider_media(config, g['provider'], route, {'prompt': g['prompt'], 'title': project['title'], 'duration': sc['duration_seconds'], 'ratio': project['ratio']}, target, authorized)
+            if not authorized: raise PermissionError('נדרש אישור הוצאה')
+            if route == 'browser':
+                from .browser_agent import AGENT
+                path = AGENT.generate(g['provider'], g['prompt'], target.with_suffix('.mp4'), 'video')['path']
+            else:
+                path = provider_media(config, g['provider'], route, {'prompt': g['prompt'], 'title': project['title'], 'duration': sc['duration_seconds'], 'ratio': project['ratio']}, target, authorized)
             if not any(x['codec_type'] == 'video' for x in probe(path)['streams']): raise ValueError('הספק לא החזיר וידאו')
             if Path(path) != target: shutil.copyfile(path, target)
             sc['clip'] = str(target); sc['clip_fit'] = 'cover'; sc['source_provenance'] = {'provider': g['provider'], 'route': route, 'prompt': g['prompt']}
