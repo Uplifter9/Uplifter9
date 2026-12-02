@@ -76,7 +76,13 @@ def render(project_path,out,allow_paid=False,refresh_media=False):
             requested=s.get('duration_seconds',6); seconds=max(requested,voice_d+.25 if voice else 0); seconds=math.ceil(seconds*fps)/fps
             if s.get('strict_duration',p.get('strict_duration',False)) and seconds>requested+1/fps: raise ValueError(f'{sid}: narration longer than target; shorten script, do not truncate speech')
             vis=work/'visual.mp4'
-            if clip: normalize_clip(clip,s,w,h,fps,seconds,vis)
+            if clip:
+                normalize_clip(clip,s,w,h,fps,seconds,vis)
+                if s.get('overlay_title'):
+                    from .motion import overlay_card
+                    card=overlay_card(str(s['overlay_title'])[:120],w,h,work/'card.png'); tmp=work/'visual_card.mp4'
+                    ff('-i',vis,'-loop','1','-i',card,'-filter_complex',f"[1:v]format=rgba,fade=in:st=0.35:d=0.5:alpha=1,fade=out:st={max(0.9,seconds-0.7):.2f}:d=0.5:alpha=1[o];[0:v][o]overlay=0:0:shortest=1,format=yuv420p[v]",
+                       '-map','[v]','-map','0:a?','-t',str(seconds),'-c:v','libx264','-preset','fast','-crf','19','-threads','2','-c:a','copy',tmp); tmp.replace(vis)
             else:
                 sw={**s,'_words':words,'duration_seconds':seconds}; render_frames(sw,p,w,h,fps,seconds,vis,still,music or voice); frame_fn(sw,p,w,h,still)(seconds*.5,seconds).save(work/'preview.jpg',quality=88)
             mix(vis,voice,music,s,seconds,seg)

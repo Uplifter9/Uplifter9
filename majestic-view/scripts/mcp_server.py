@@ -111,4 +111,17 @@ def prompt_render(prompt:str,overrides:dict|None=None)->dict:
     """Start rendering the plan for this prompt; returns a job id for studio_job. Hybrid/generative modes or external
     voices need overrides.authorized=true, given only after the user explicitly approved spending credits."""
     return backend('/api/prompt/render',{'prompt':prompt,'overrides':overrides or {}})
+@mcp.tool()
+def agent_chat(message:str,video_id:str|None=None,overrides:dict|None=None)->dict:
+    """Talk to the studio agent like the chat screen. Without video_id: produce a new full video from the request
+    (write the full script yourself after 'תסריט:' for best results; sound and music are automatic). With video_id:
+    edit that video ("תקצר את סצנה 2", "מוזיקה אפית", "בלי קריינות", "תעשה את זה 2 דקות"). Returns a job; poll studio_job.
+    Hybrid/generative modes need overrides.authorized=true only after the user approved spending credits."""
+    body={'message':message,'overrides':overrides or {}}
+    if video_id:body['video_id']=video_id
+    return backend('/api/agent/chat',body)
+@mcp.tool()
+def studio_connections()->dict:
+    """Which AI models and creative services are connected (browser / MCP / API). No secrets are returned."""
+    return backend('/api/connections')
 if __name__=='__main__': mcp.run(transport='stdio')

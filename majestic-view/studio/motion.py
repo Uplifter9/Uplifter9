@@ -316,7 +316,7 @@ def make(style, s, p, w, h, still=None, energy=None):
                 return finish(c, t, dur)
             mx = max(max(values), 1e-9)
             if chart == 'counter':
-                v = values[0] * ease_out_expo(window(t, .3, 1.6)); txt = (f'{v:,.0f}' if abs(values[0]) >= 10 else f'{v:.1f}') + unit
+                v = values[0] * ease_out_expo(window(t, .3, 1.6)); txt = (f'{v:,.0f}' if abs(values[0]) >= 10 or float(values[0]).is_integer() else f'{v:.1f}') + unit
                 paste(c, text_img(txt, z * .2, 900, accent, 0, glow=int(z * .015)), w / 2, h * .5, life(t, dur, .2), scale=.9 + .1 * ease_out_back(window(t, .2, .6)))
                 if labels: paste(c, text_img(labels[0], z * .042, 500, (225, 230, 248), int(w * .8)), w / 2, h * .66, life(t, dur, .6), anchor='mt')
             elif chart == 'donut':
@@ -334,7 +334,7 @@ def make(style, s, p, w, h, still=None, energy=None):
                     idx = n - 1 - i if rtl else i; x = w * .1 + idx * bw + bw * .14
                     q.rounded_rectangle((x, floor - bh, x + bw * .72, floor), radius=int(bw * .12), fill=accent + (int(150 + 100 * k),))
                     if k > .05:
-                        val = v * k; txt = (f'{val:,.0f}' if abs(v) >= 10 else f'{val:.1f}') + unit
+                        val = v * k; txt = (f'{val:,.0f}' if abs(v) >= 10 or float(v).is_integer() else f'{val:.1f}') + unit
                         paste(c, text_img(txt, z * .03, 700, (255, 255, 255), 0), x + bw * .36, floor - bh - z * .01, clamp(k * 2) * life(t, dur, 0, .01), anchor='mb')
                     if i < len(labels): paste(c, text_img(labels[i], z * .026, 500, (210, 218, 238), int(bw * .95)), x + bw * .36, floor + z * .015, life(t, dur, .4 + i * .1), anchor='mt')
             return finish(c, t, dur)
@@ -460,3 +460,12 @@ def make(style, s, p, w, h, still=None, energy=None):
         return draw
 
     raise ValueError('Unknown motion style')
+
+
+def overlay_card(text, w, h, path, theme='midnight'):
+    """Transparent full-frame PNG with a glass lower-third title (used over generated / imported clips)."""
+    z = min(w, h); canvas = Image.new('RGBA', (w, h), (0, 0, 0, 0))
+    spr = text_img(text, z * .052, 800, (255, 255, 255), int(w * .8))
+    card = glass(min(w * .9, spr.width + z * .08), spr.height + z * .03, z * .03, (10, 12, 28, 165), (255, 255, 255, 60))
+    y = h * .9 - card.height; paste(canvas, card, w / 2, y, 1, anchor='mt'); paste(canvas, spr, w / 2, y + z * .015, 1, anchor='mt')
+    canvas.save(path); return path

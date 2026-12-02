@@ -35,7 +35,7 @@ public class MainActivity extends Activity {
   boolean sameOrigin(Uri u){return approved!=null && "https".equalsIgnoreCase(u.getScheme()) && approved.getHost().equalsIgnoreCase(u.getHost()) && approved.getPort()==u.getPort();}
   @Override public void onCreate(Bundle b){super.onCreate(b);
     LinearLayout root=new LinearLayout(this);root.setOrientation(1);root.setBackgroundColor(Color.rgb(16,21,38));
-    TextView title=new TextView(this);title.setText("MAJESTIC VIEW · STUDIO 6");title.setTextColor(Color.WHITE);title.setTextSize(19);title.setPadding(16,12,16,8);root.addView(title);
+    TextView title=new TextView(this);title.setText("MAJESTIC VIEW · STUDIO 7");title.setTextColor(Color.WHITE);title.setTextSize(19);title.setPadding(16,12,16,8);root.addView(title);
     server=new EditText(this);server.setSingleLine(true);server.setHint("https://כתובת-שרת-מאובטח");server.setText(getPreferences(0).getString("server",""));root.addView(server);
     LinearLayout buttons=new LinearLayout(this);Button connect=new Button(this);connect.setText("התחבר לאולפן");Button free=new Button(this);free.setText("רינדור מקומי");buttons.addView(connect,new LinearLayout.LayoutParams(0,-2,1));buttons.addView(free,new LinearLayout.LayoutParams(0,-2,1));root.addView(buttons);
     web=new WebView(this);root.addView(web,new LinearLayout.LayoutParams(-1,0,1));setContentView(root);web.getSettings().setJavaScriptEnabled(true);web.getSettings().setDomStorageEnabled(true);web.getSettings().setAllowFileAccess(false);web.getSettings().setAllowContentAccess(true);web.getSettings().setMixedContentMode(WebSettings.MIXED_CONTENT_NEVER_ALLOW);web.getSettings().setMediaPlaybackRequiresUserGesture(true);CookieManager.getInstance().setAcceptThirdPartyCookies(web,false);

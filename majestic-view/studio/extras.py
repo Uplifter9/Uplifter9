@@ -28,6 +28,8 @@ def description(project, report, out_dir):
     if marks:
         if marks[0]['start'] > 0: marks.insert(0, {'start': 0, 'title': title})
         lines.append('פרקים:'); lines += [f"{_clock(m['start'])} {m['title']}" for m in marks]; lines.append('')
+    src = (project.get('meta') or {}).get('text_source')
+    if src: lines += [f"התוכן מבוסס על הערך \"{src['title']}\" בוויקיפדיה ({src['url']}), ברישיון {src['license']}.", '']
     credits = Path(out_dir) / 'credits.txt'
     if credits.exists(): lines += [credits.read_text(encoding='utf-8').strip(), '']
     lines.append('מוזיקה ואפקטים: מקוריים, נוצרו בקוד (Majestic View).')

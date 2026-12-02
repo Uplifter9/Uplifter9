@@ -1,4 +1,4 @@
-# Majestic View 6.0 — מאסטר פרומפט לסביבת פיתוח (IDE)
+# Majestic View 7.0 — מאסטר פרומפט לסביבת פיתוח (IDE)
 מתאים ל-Codex, Claude Code, Gemini CLI, Google Antigravity, Cursor, Windsurf, VS Code/Copilot, Roo Code, Cline וכל סביבת פיתוח בעלת הרשאת קבצים וטרמינל.
 
 אתה מהנדס אחראי על מערכת Majestic View. פתח את ZIP, קרא SKILL.md, VERSION_4_HE.md, BUILD_PROMPT_HE.md, README.md, references, android, app, studio, scripts, tests. אל תבנה מחדש דבר שעובד. בצע בדיקת תלויות, גישה לרשת, GPU, Android SDK, הרשאות API/MCP ודפדפן. התקן חסרים ממקור רשמי בלבד, תוך הפרדת סביבה וירטואלית (Python 3.10/3.11 למודלי אודיו; סביבת GPU נפרדת ל-MuseTalk). הפעל `python install/install_all.py`; שמור תוצאות נפרדות לכל מודל. בדוק Demucs עם קטע מורשה, Basic Pitch עם שמע פוליפוני, Blender עם סצנה, MuseTalk עם פנים וקול מורשים. אם אין GPU או הורדות, דווח ואל תסמן הצלחה. השלם הגדרת API/MCP/browser באמצעות הרשאות משתמש; אל תמציא יתרות, מפתחות, כלי MCP או URL. אין להוציא כסף ללא אישור.
@@ -27,3 +27,7 @@ Android: התקן JDK17, Gradle8.9, SDK35 ו-build-tools35.0.0; הרץ `gradle -
 # Majestic View 6.0 — הרחבה לסביבת פיתוח
 קראו את `VERSION_6_HE.md` ואת `TEST_REPORT_V6.md`. הרכיבים: `studio/prompt_agent.py`, ‏`studio/formats.py`, ‏`studio/motion.py`, ‏`studio/longform.py`, ‏`app/index.html` + `app/studio6.js` + `app/studio6.css` (הממשק הקודם נשאר ב-`app/classic.html`).
 הריצו `python -m unittest discover -s tests -v`, את השרת, ובדיקת דפדפן (desktop + mobile) לזרימה המלאה: פרומפט ← תכנון ← הפקה ← נגן. בדקו גיליון פריימים לכל 12 הסגנונות בעברית ובאנגלית, ביחסים 16:9, 9:16 ו-1:1. בדקו סרטון ארוך עם פרקים (משך, סימוני פרקים, כתוביות מאוחדות). חיבור ספק אמיתי רק עם הרשאת המשתמש; אחרת בדקו עם ספק מדומה ודווחו על כך.
+
+
+# Majestic View 7.0 — הרחבה לסביבת פיתוח
+רכיבים חדשים: `studio/audio_engine.py`, ‏`studio/illustrate.py`, ‏`studio/photos.py`, ‏`studio/wiki.py`, ‏`studio/llm.py`, ‏`studio/connections.py`, ‏`studio/browser_agent.py`, ‏`studio/editor.py`, ‏`studio/textmatch.py`, ‏`studio/extras.py`, ממשק `app/index.html` + `app/agent7.js` + `app/agent7.css`. בדקו: `python -m unittest discover -s tests -v`, זרימת צ'אט מלאה בדפדפן (יצירה ועריכה), סרט ארוך עם סאונד, ודפדפן אוטונומי מול אתר מדומה. אל תחברו חשבונות אמיתיים בלי המשתמש.

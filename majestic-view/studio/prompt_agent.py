@@ -19,6 +19,8 @@ SCENE_SECONDS = {'reel': 3.5, 'kinetic': 4, 'trailer': 3, 'listicle': 6, 'docume
                  'slideshow': 5, 'motivation': 3.5, 'meditation': 10, 'history': 8, 'science': 7, 'travel': 5, 'recipe': 5, 'illustrated': 6, 'photo': 6, 'kids': 6, 'business': 7}
 NARRATED = {'explainer', 'documentary', 'course', 'tutorial', 'news', 'story', 'science', 'history', 'kids', 'meditation', 'business', 'review', 'travel', 'recipe', 'photo', 'illustrated'}
 GEN_FRIENDLY = {'aurora', 'kenburns', 'cinema3d', 'painted', 'cardboard', 'title', 'quote', 'lyrics', 'news', 'kinetic', 'illustration'}
+WIKI_FORMATS = {'explainer', 'documentary', 'history', 'science', 'photo', 'travel', 'course', 'illustrated', 'kids', 'news', 'business'}
+NUM = r"(?<![\w.])(?:\d{1,3}(?:,\d{3})+|\d+)(?:\.\d+)?"
 DATA_STYLES = {'infographic', 'listicle', 'compare', 'timeline', 'countdown', 'process'}
 
 HEB_NUM = {'אחת': 1, 'אחד': 1, 'שתי': 2, 'שתיים': 2, 'שני': 2, 'שניים': 2, 'שלוש': 3, 'שלושה': 3, 'ארבע': 4, 'ארבעה': 4, 'חמש': 5, 'חמישה': 5,
@@ -73,6 +75,7 @@ VOICES = [('none', ['בלי קריינות', 'ללא קריינות', 'בלי ק
           ('local', ['קול רובוטי', 'espeak']),
           ('edge', ['קריינות', 'קריין', 'קריינית', 'מדובב', 'עם קול', 'דיבור', 'narration', 'voiceover', 'voice over', 'narrator'])]
 MOOD_TABLE = [(m, [MOODS[m]['name']]) for m in MOODS]
+FORMAT_MOOD_HINT = {}
 
 def detect_format(text):
     """Earliest whole-word keyword in the instruction wins (ties -> longer keyword)."""
@@ -81,6 +84,9 @@ def detect_format(text):
         for kw in f['keywords']:
             pos = position(text, kw)
             if pos >= 0 and (key is None or (pos, -len(kw)) < key): best, key, hit = fid, (pos, -len(kw)), kw
+    if best == 'realistic':  # "ריאליסטי מתמונות אמיתיות" = real photos in code, not generative video
+        w = tm_find(text, FORMATS['photo']['keywords'] + ['תמונות', 'צילומים', 'photos'])
+        if w: best, hit = 'photo', w
     return best, hit
 
 def extract_topic(text):
@@ -166,7 +172,11 @@ def parse(text, overrides=None):
     language = o.get('language') or ('en' if re.search(r'באנגלית|in english', text, re.I) else ('he' if re.search(r'[א-ת]', full) else 'en'))
     music = o.get('music', not tm_find(text, ['בלי מוזיקה', 'ללא מוזיקה', 'no music']))
     sfx = o.get('sfx', not tm_find(text, ['בלי אפקטים', 'ללא אפקטים', 'בלי סאונד', 'no sfx', 'no sound effects']))
-    mood, mwhy = find(text, MOOD_TABLE); mood = o.get('mood') or mood or pick_mood(text, fmt)
+    mood, mwhy = find(text, MOOD_TABLE)
+    if not mood:
+        from .audio_engine import MOOD_WORDS
+        mood = next((m for m, ws in MOOD_WORDS.items() if tm_find(text, ws) and m != FORMAT_MOOD_HINT.get(fmt)), None) if tm_find(text, ['מוזיקה', 'מוזיקת', 'אווירה', 'music', 'mood']) else None
+    mood = o.get('mood') or mood   # None -> the AI model's choice, else a default for the video type (resolved in build)
     music_src = 'suno' if re.search(r'suno|סונו', text, re.I) else None
     quality, _ = find(text, QUALITY); quality = int(o.get('resolution') or quality or (480 if seconds > 1800 else 720))
     theme, _ = find(text, THEMES); theme = o.get('theme') or theme or F['theme']
@@ -179,7 +189,8 @@ def parse(text, overrides=None):
          'fps': int(o.get('fps', 30 if quality <= 1080 else 24)), 'authorized': o.get('authorized') is True, 'use_llm': o.get('use_llm', True)}
     notes.append('קריינות: ' + {'none': 'ללא', 'auto': 'אוטומטי לפי סוג הסרטון', 'local': 'קול מקומי (eSpeak)', 'edge': 'קול טבעי חינמי' + (' (גבר)' if gender == 'male' else ''),
                                 'elevenlabs': 'ElevenLabs', 'cartesia': 'Cartesia'}[voice])
-    notes.append('סאונד: ' + (f"מוזיקה {MOODS.get(mood, {}).get('name', mood)}" if music else 'בלי מוזיקה') + (' + אפקטים' if sfx else ''))
+    shown = mood or pick_mood(text, fmt)
+    notes.append('סאונד: ' + (f"מוזיקה {MOODS.get(shown, {}).get('name', shown)}" if music else 'בלי מוזיקה') + (' + אפקטים' if sfx else ''))
     notes.append(f"איכות: {quality}p, ערכת צבע: {THEMES_HE.get(theme, theme)}")
     if mode != 'code': notes.append(f"ספק וידאו: {VIDEO_PROVIDERS.get(s['video_provider'], s['video_provider'])}, ערוץ: " + {'auto': 'אוטומטי (MCP ← דפדפן ← API)', 'mcp': 'MCP', 'browser': 'דפדפן אוטונומי', 'api': 'API'}[route])
     return s, notes
@@ -188,7 +199,7 @@ def parse(text, overrides=None):
 def content_style(line):
     """Pick a style from what the line contains (data beats the recipe)."""
     years = re.findall(r'\b(1[5-9]\d\d|20\d\d)\b', line)
-    nums = [x for x in re.findall(r'(?<![\w.])\d[\d,]*(?:\.\d+)?%?', line) if not re.fullmatch(r'(1[5-9]\d\d|20\d\d)', x)]
+    nums = [x for x in re.findall(NUM + r'%?', line) if not re.fullmatch(r'(1[5-9]\d\d|20\d\d)', x)]
     if len(years) >= 2: return 'timeline'
     if len(nums) >= 3: return 'infographic'
     if any(x.endswith('%') or float(x.rstrip('%').replace(',', '')) >= 100 for x in nums): return 'infographic'
@@ -201,10 +212,10 @@ def _scene_from_line(style, line, i, s, img):
     sc = {'style': style, 'narration': line, 'theme': s['theme']}
     short = line if len(line) <= 90 else re.split(r'[,:;—–-]\s', line, 1)[0][:90]
     rest = line[len(short):].strip(' ,:;—–-') if short != line else ''
-    nums = [float(x.replace(',', '')) for x in re.findall(r'(?<![\w.])\d[\d,]*(?:\.\d+)?', line) if not re.fullmatch(r'(1[5-9]\d\d|20\d\d)', x.replace(',', ''))]
+    nums = [float(x.replace(',', '')) for x in re.findall(NUM, line) if not re.fullmatch(r'(1[5-9]\d\d|20\d\d)', x.replace(',', ''))]
     if style == 'infographic':
         if len(nums) >= 2: sc.update(title=re.sub(r'[\d,.%]+', '', short).strip(' :') or s['topic'], values=nums[:8], labels=[str(int(v)) if v.is_integer() else str(v) for v in nums[:8]], unit='%' if '%' in line else '')
-        elif len(nums) == 1: sc.update(chart='counter', title=s['topic'], values=nums, labels=[re.sub(r'[\d,.]+%?', '', line).strip()[:80]], unit='%' if '%' in line else '')
+        elif len(nums) == 1: sc.update(chart='counter', title=s['topic'], values=nums, labels=[line[:110]], unit='%' if '%' in line else '')
         else: sc['style'] = 'aurora'
     elif style == 'timeline':
         items = [x.strip() for x in re.split(r'[,;]', line) if re.search(r'\b(1[5-9]\d\d|20\d\d)\b', x)]
@@ -276,6 +287,13 @@ def build(s, config=None, use_llm=False, log=None):
             source = 'ai'
         except Exception as e:
             warnings.append(f'המודל לא הצליח לכתוב תסריט ({str(e)[:120]}); נבנה שלד כותרות.'); board = None
+    wiki_src = None
+    if not board and not s['script'] and use_llm and s.get('use_wiki', True) and s['format'] in WIKI_FORMATS:
+        try:
+            from . import wiki
+            lines_w, wiki_src = wiki.script(topic, max(3, min(n_wanted - 2, 400)), s['language'])
+            if lines_w: s = {**s, 'script': lines_w}; source = 'wikipedia'; log('תוכן מוויקיפדיה: ' + wiki_src['title'])
+        except Exception as e: warnings.append(f'ויקיפדיה לא זמינה ({str(e)[:80]})')
     scenes = []; imgs = s.get('images') or []; numbered = F.get('numbered')
     if board:
         for i, b in enumerate(board):
@@ -284,14 +302,15 @@ def build(s, config=None, use_llm=False, log=None):
     else:
         if s['script']:
             lines = list(s['script'])
+            if source != 'wikipedia': source = 'script'
             if lines[0] != topic and F['intro'] in ('title', 'countdown', 'kenburns', 'illustration'): lines = [topic] + lines
         else:
             lines = outline(s['format'], topic, min(n_wanted, 4000))
-            warnings.append('אין תסריט ואין מודל AI מחובר — נבנה שלד כותרות מהנושא (בלי עובדות מומצאות). חברו מודל במרכז החיבורים או הדביקו תסריט אחרי "תסריט:".')
+            warnings.append('אין תסריט ואין מודל AI מחובר — נבנה שלד כותרות מהנושא (בלי עובדות מומצאות). בהפקה עצמה הסוכן ינסה להביא תוכן מוויקיפדיה; לתוכן מלא חברו מודל במרכז החיבורים או הדביקו תסריט אחרי "תסריט:".' if s['format'] in WIKI_FORMATS else 'אין תסריט ואין מודל AI מחובר — נבנה שלד כותרות מהנושא. חברו מודל במרכז החיבורים או הדביקו תסריט אחרי "תסריט:".')
         n = len(lines); dur = max(1.5, seconds / n); body = F['body']
         for i, line in enumerate(lines):
             style = F['intro'] if i == 0 else (F['outro'] if i == n - 1 and n > 2 else body[(i - 1) % len(body)])
-            if 0 < i < n - 1 and s['format'] not in ('music', 'lyric', 'podcast', 'kinetic', 'meditation') and source == 'script': style = content_style(line) or style
+            if 0 < i < n - 1 and s['format'] not in ('music', 'lyric', 'podcast', 'kinetic', 'meditation') and source in ('script', 'wikipedia'): style = content_style(line) or style
             img = imgs[(i - 1) % len(imgs)] if imgs and style in ('kenburns', 'aurora', 'title', 'illustration') else None
             sc = _scene_from_line(style, line, i, s, img)
             if numbered and sc['style'] == 'listicle': sc['number'] = str(i)
@@ -299,7 +318,7 @@ def build(s, config=None, use_llm=False, log=None):
     for i, sc in enumerate(scenes):
         sc.update(id=f's{i + 1:04d}', duration_seconds=round(dur, 2), seed=42 + i)
         on_screen = (sc.get('title') or '') + ' ' + (sc.get('subtitle') or '')
-        if sc['style'] in ('kinetic', 'lyrics', 'quote') or (sc.get('narration') and sc['narration'].strip() in on_screen): sc['captions'] = False
+        if sc['style'] in ('kinetic', 'lyrics', 'quote', 'infographic', 'process', 'timeline') or (sc.get('narration') and sc['narration'].strip() in on_screen): sc['captions'] = False
         if long_form: sc['chapter'] = sc.pop('_chapter', None) or min(chapters, int(i * chapters / n) + 1)
         else: sc.pop('_chapter', None)
     if long_form and chapters > 1:
@@ -322,13 +341,14 @@ def build(s, config=None, use_llm=False, log=None):
         pick = sorted({cand[min(len(cand) - 1, int((j + .5) * len(cand) / k))] for j in range(k)}) if k else []
         for i in pick:
             sc = scenes[i]; sc['generate'] = {'provider': s['video_provider'], 'prompt': sc.get('generate_prompt') or gen_prompt(s, sc)}; gen.append(sc['id'])
+            if sc.get('title') or sc.get('narration'): sc['overlay_title'] = (sc.get('title') or sc.get('narration'))[:110]
     voice = s['voice']
-    if voice == 'auto': voice = 'edge' if (s['format'] in NARRATED and source in ('script', 'ai')) else 'none'
+    if voice == 'auto': voice = 'edge' if (s['format'] in NARRATED and source in ('script', 'ai', 'wikipedia')) else 'none'
     mood = s['mood'] if s.get('mood') else (mood_llm if mood_llm in MOODS else pick_mood(s['request'], s['format']))
     project = {'title': title, 'brand': 'MAJESTIC VIEW', 'language': s['language'], 'ratio': s['ratio'], 'resolution': s['resolution'], 'fps': s['fps'], 'theme': s['theme'],
                'voice': {'provider': voice, 'language': s['language'], 'route': 'api', 'gender': s.get('voice_gender', 'female')}, 'captions': voice != 'none', 'procedural_music': False,
                'audio': {'music': s['music'], 'sfx': s['sfx'], 'mood': mood, 'music_file': s.get('music_file')}, 'scenes': scenes,
-               'meta': {'format': s['format'], 'mode': s['mode'], 'agent': 'prompt_agent_v7', 'script_source': source, 'request': s['request'][:4000]}}
+               'meta': {'format': s['format'], 'mode': s['mode'], 'agent': 'prompt_agent_v7', 'script_source': source, 'request': s['request'][:4000], 'text_source': wiki_src}}
     routes_info = None
     if gen:
         from . import agent

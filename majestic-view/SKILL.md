@@ -2,7 +2,7 @@
 name: majestic-view-studio
 description: Create, edit, render and verify short or long videos, animated explainers, music visualizers, documentary reels and cinematic scenes using a code-first production engine, multilingual narration, and authorized media from local files, API, MCP or browser. Use when asked to produce actual MP4 video, animation, captions, storyboards, voiceovers or reusable video pipelines; not for a text-only script unless requested.
 metadata:
-  version: "6.0.0"
+  version: "7.0.0"
   language: multilingual
 ---
 
@@ -72,3 +72,11 @@ Read `VERSION_4_HE.md`. Use the existing scene pipeline, `/api/upload-video`, Pe
 - סרטונים ארוכים (עד 3 שעות) מחולקים לפרקים ומרונדרים במקביל. תיקון סצנה מרנדר רק אותה (מטמון).
 - סגנונות קוד חדשים: aurora, kinetic, infographic, listicle, quote, title, kenburns, lyrics, news, timeline, compare, countdown. גרפים מציגים רק ערכים שסופקו.
 - אמתו את התוצר: `report.json` (qa), ffprobe, כתוביות, וגיליון פריימים לבדיקת עברית מימין לשמאל.
+
+
+## גרסה 7 — צ'אט סוכן, סאונד, דפדפן אוטונומי
+קראו את `VERSION_7_HE.md`.
+- הכלי העיקרי לסוכן חיצוני הוא `agent_chat` (MCP) או `POST /api/agent/chat`. כתבו את בקשת המשתמש ואת התסריט המלא אחרי "תסריט:", משפט לכל סצנה, עם מספרים אמיתיים בלבד. לעריכה שלחו `video_id` עם הוראה בעברית.
+- הסאונד אוטומטי: מוזיקה מקורית לפי אווירה, אפקטים, וקריינות בקול טבעי כשמבקשים. אל תוסיפו מוזיקה חיצונית בלי רישיון.
+- הסוכן פונה לשירותים חיצוניים רק דרך ערוצים שהמשתמש חיבר (דפדפן, MCP, API), ורק עם `authorized=true` שניתן אחרי אישור מפורש. אין שליחה חוזרת אחרי כשל. אל תעקפו CAPTCHA או אימות, ואל תזינו סיסמאות.
+- בדקו את התוצר: `report.json` (qa, audio, photos, generative), `credits.txt`, `description.txt` וגיליון פריימים.
