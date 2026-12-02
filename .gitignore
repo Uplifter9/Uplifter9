@@ -34,3 +34,4 @@ majestic-view/android/build/
 majestic-view/android/app/build/
 majestic-view/android/local.properties
 majestic-view/dist/*.zip
+majestic-view/dist/*.mp4
