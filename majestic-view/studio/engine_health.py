@@ -2,7 +2,7 @@
 import importlib.util, os, shutil
 from pathlib import Path
 
-VERSION = '12.0'
+VERSION = '13.0'
 
 
 def _module(name):

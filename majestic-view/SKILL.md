@@ -2,10 +2,14 @@
 name: majestic-view-studio
 description: Create, edit, render and verify short or long videos, animated explainers, music visualizers, documentary reels and cinematic scenes using a code-first production engine, multilingual narration, and authorized media from local files, API, MCP or browser. Use when asked to produce actual MP4 video, animation, captions, storyboards, voiceovers or reusable video pipelines; not for a text-only script unless requested.
 metadata:
-  version: "11.0.0"
+  version: "13.0.0"
   language: multilingual
 ---
 
+
+# Majestic View 13 — מסמך מחייב: MASTER_PROMPT_HE.md; מצב: CAPABILITIES_HE.md; פיתוח: MASTER_PROMPT_IDE_HE.md
+
+ספקים: רק דרך `studio/provider_registry.json`. דפדפן ענן: `/api/live/*` (ראו ARCHITECTURE_HE.md). שרת חינמי: `cloud/oracle/`.
 
 # Majestic View 11 — מוח הסוכן במנוי (ChatGPT, CLI רשמיים, העברה ידנית)
 

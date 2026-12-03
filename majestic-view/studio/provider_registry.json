@@ -1,0 +1,43 @@
+{
+  "_doc": "Majestic View provider registry: one place for every service button (phone + PC + engine). url = official page opened in the live browser; google = the provider's own sign-in page offers 'Continue with Google'; login_cookie = [domain suffix, cookie names] that exist only while signed in, used for a real connection check (null = no reliable check, shown as 'not checked'); routes = other ways the studio can use it (api / mcp / oauth). Add a service here and it appears everywhere.",
+  "groups": [
+    ["chat", "צ'אט ומודלי שפה"],
+    ["create", "תמונות ווידאו"],
+    ["audio", "מוזיקה, קול ושמע"],
+    ["infra", "תשתית ופיתוח"]
+  ],
+  "providers": [
+    {"id": "chatgpt", "name": "ChatGPT", "icon": "🟢", "cat": "chat", "url": "https://chatgpt.com/", "google": true, "login_cookie": ["chatgpt.com", ["__Secure-next-auth.session-token"]], "routes": ["api", "oauth"]},
+    {"id": "claude", "name": "Claude", "icon": "🟠", "cat": "chat", "url": "https://claude.ai/", "google": true, "login_cookie": ["claude.ai", ["sessionKey"]], "routes": ["api", "mcp"]},
+    {"id": "gemini", "name": "Gemini", "icon": "🔷", "cat": "chat", "url": "https://gemini.google.com/", "google": true, "login_cookie": ["google.com", ["__Secure-1PSID", "SID"]], "routes": ["api"]},
+    {"id": "grok", "name": "Grok", "icon": "⚫", "cat": "chat", "url": "https://grok.com/", "google": true, "login_cookie": ["grok.com", ["sso"]], "routes": ["api"]},
+    {"id": "deepseek", "name": "DeepSeek", "icon": "🐋", "cat": "chat", "url": "https://chat.deepseek.com/", "google": true, "login_cookie": null, "routes": ["api"]},
+    {"id": "qwen", "name": "Qwen", "icon": "🟣", "cat": "chat", "url": "https://chat.qwen.ai/", "google": true, "login_cookie": null, "routes": ["api"]},
+    {"id": "minimax_chat", "name": "MiniMax", "icon": "🔶", "cat": "chat", "url": "https://chat.minimax.io/", "google": true, "login_cookie": null, "routes": ["api"]},
+    {"id": "perplexity", "name": "Perplexity", "icon": "🔎", "cat": "chat", "url": "https://www.perplexity.ai/", "google": true, "login_cookie": ["perplexity.ai", ["__Secure-next-auth.session-token"]], "routes": ["api"]},
+    {"id": "copilot", "name": "Copilot", "icon": "🪁", "cat": "chat", "url": "https://copilot.microsoft.com/", "google": false, "login_cookie": null, "routes": []},
+    {"id": "github_copilot", "name": "GitHub Copilot", "icon": "🐙", "cat": "chat", "url": "https://github.com/copilot", "google": false, "login_cookie": ["github.com", ["user_session"]], "routes": ["mcp"]},
+    {"id": "meta", "name": "Meta AI", "icon": "🔵", "cat": "chat", "url": "https://www.meta.ai/", "google": false, "login_cookie": null, "routes": []},
+    {"id": "abacus", "name": "Abacus", "icon": "🧮", "cat": "chat", "url": "https://chatllm.abacus.ai/", "google": true, "login_cookie": null, "routes": []},
+    {"id": "easemate", "name": "EaseMate", "icon": "✳️", "cat": "chat", "url": "https://www.easemate.ai/", "google": true, "login_cookie": null, "routes": []},
+    {"id": "midjourney", "name": "Midjourney", "icon": "⛵", "cat": "create", "url": "https://www.midjourney.com/", "google": true, "login_cookie": null, "routes": []},
+    {"id": "kling", "name": "Kling", "icon": "🎞️", "cat": "create", "url": "https://klingai.com/", "google": true, "login_cookie": null, "routes": ["api"]},
+    {"id": "runway", "name": "Runway", "icon": "🛫", "cat": "create", "url": "https://app.runwayml.com/", "google": true, "login_cookie": null, "routes": ["api"]},
+    {"id": "veo", "name": "Flow / Veo", "icon": "🎥", "cat": "create", "url": "https://labs.google/fx/tools/flow", "google": true, "login_cookie": ["google.com", ["__Secure-1PSID", "SID"]], "routes": ["api"]},
+    {"id": "sora", "name": "Sora", "icon": "🌀", "cat": "create", "url": "https://sora.com/", "google": true, "login_cookie": null, "routes": []},
+    {"id": "minimax", "name": "Hailuo", "icon": "🌊", "cat": "create", "url": "https://hailuoai.video/", "google": true, "login_cookie": null, "routes": ["api"]},
+    {"id": "ideogram", "name": "Ideogram", "icon": "🔤", "cat": "create", "url": "https://ideogram.ai/", "google": true, "login_cookie": null, "routes": ["api"]},
+    {"id": "flux", "name": "Flux", "icon": "⚡", "cat": "create", "url": "https://playground.bfl.ai/", "google": false, "login_cookie": null, "routes": ["api"]},
+    {"id": "comfyui", "name": "ComfyUI", "icon": "🧩", "cat": "create", "url": "https://www.comfy.org/", "google": false, "login_cookie": null, "routes": ["api"]},
+    {"id": "suno", "name": "Suno", "icon": "🎵", "cat": "audio", "url": "https://suno.com/create", "google": true, "login_cookie": null, "routes": []},
+    {"id": "elevenlabs", "name": "ElevenLabs", "icon": "🎙️", "cat": "audio", "url": "https://elevenlabs.io/app", "google": true, "login_cookie": null, "routes": ["api", "mcp"]},
+    {"id": "cartesia", "name": "Cartesia", "icon": "🔊", "cat": "audio", "url": "https://play.cartesia.ai/", "google": true, "login_cookie": null, "routes": ["api"]},
+    {"id": "kits", "name": "Kits AI", "icon": "🎚️", "cat": "audio", "url": "https://app.kits.ai/", "google": true, "login_cookie": null, "routes": []},
+    {"id": "vercel", "name": "Vercel", "icon": "▲", "cat": "infra", "url": "https://vercel.com/login", "google": false, "login_cookie": null, "routes": ["api"]},
+    {"id": "oracle", "name": "Oracle Cloud", "icon": "☁️", "cat": "infra", "url": "https://cloud.oracle.com/", "google": false, "login_cookie": null, "routes": []},
+    {"id": "supabase", "name": "Supabase", "icon": "🟩", "cat": "infra", "url": "https://supabase.com/dashboard", "google": false, "login_cookie": null, "routes": ["api", "mcp"]},
+    {"id": "github", "name": "GitHub", "icon": "🐙", "cat": "infra", "url": "https://github.com/login", "google": false, "login_cookie": ["github.com", ["user_session"]], "routes": ["api", "mcp"]},
+    {"id": "lovable", "name": "Lovable", "icon": "💜", "cat": "infra", "url": "https://lovable.dev/", "google": true, "login_cookie": null, "routes": []},
+    {"id": "google", "name": "Google", "icon": "🔐", "cat": "infra", "url": "https://accounts.google.com/", "google": true, "login_cookie": ["google.com", ["__Secure-1PSID", "SID"]], "routes": ["oauth"]}
+  ]
+}

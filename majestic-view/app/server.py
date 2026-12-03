@@ -12,7 +12,7 @@ from studio import audio_lab as lab
 from studio.balances import balances
 from studio.quality import plan as quality_plan
 from studio import extensions as ext
-from studio import stock, clip_import, agent, formats, prompt_agent, longform, connections, editor, extras, siwc, cli_agents, private_pairing, web_video
+from studio import stock, clip_import, agent, formats, prompt_agent, longform, connections, editor, extras, siwc, cli_agents, private_pairing, web_video, provider_registry
 import secrets
 from studio.browser_agent import AGENT as BROWSER, installed as browser_installed, has_display
 connections.load_into_env()
@@ -241,10 +241,28 @@ def live_ticket():
 def live_ticket_ok(t):
     import time as _t
     with LIVE_LOCK:return isinstance(t,str) and len(t)==48 and LIVE_TICKETS.get(t,0)>_t.time()
-LIVE_SITES={'chatgpt':'https://chatgpt.com/','claude':'https://claude.ai/','gemini':'https://gemini.google.com/','grok':'https://grok.com/','deepseek':'https://chat.deepseek.com/','qwen':'https://chat.qwen.ai/',
- 'minimax_chat':'https://chat.minimax.io/','perplexity':'https://www.perplexity.ai/','copilot':'https://copilot.microsoft.com/','github_copilot':'https://github.com/copilot','meta':'https://www.meta.ai/','abacus':'https://chatllm.abacus.ai/',
- 'easemate':'https://www.easemate.ai/','veo':'https://labs.google/fx/tools/flow','kling':'https://klingai.com/','runway':'https://app.runwayml.com/','minimax':'https://hailuoai.video/','sora':'https://sora.com/','midjourney':'https://www.midjourney.com/',
- 'suno':'https://suno.com/create','elevenlabs':'https://elevenlabs.io/app','cartesia':'https://play.cartesia.ai/','google':'https://accounts.google.com/'}
+LIVE_SITES=provider_registry.sites()   # one registry for phone, PC and engine (studio/provider_registry.json)
+
+LIVE_TASKS={}   # agent browser tasks (Suno / Kling / Veo …): run in the engine, survive the phone closing, watched in the live pane
+def live_task(service,prompt):
+    from studio.browser_agent import NeedUser
+    spec=connections.SERVICES.get(service) or {}
+    if 'browser' not in spec.get('routes',[]):raise ValueError('השירות לא נתמך לעבודה אוטונומית בדפדפן')
+    prompt=str(prompt or '').strip()[:2000]
+    if not prompt:raise ValueError('חסר פרומפט')
+    if any(t['state']=='running' for t in LIVE_TASKS.values()):raise RuntimeError('הסוכן כבר עובד בדפדפן — חכו לסיום')
+    kind={'video':'video','image':'image','music':'music'}.get(spec.get('kind'),'video'); tid=uuid.uuid4().hex[:12]
+    ext={'video':'.mp4','image':'.png','music':'.mp3'}[kind]; out=WORK/'live-tasks'/(tid+ext)
+    t=LIVE_TASKS[tid]={'id':tid,'service':service,'name':spec.get('name',service),'kind':kind,'prompt':prompt,'state':'running','message':'פותח את '+spec.get('name',service),'started':__import__('time').time(),'file':None}
+    def run():
+        try:
+            r=BROWSER.generate(service,prompt,out,kind);f=Path(r['path'])
+            t.update(state='done',message='התוצר מוכן',file=f.name,size=f.stat().st_size)
+        except NeedUser as e:t.update(state='need_user',message=str(e)[:300])
+        except Exception as e:t.update(state='error',message=str(e)[:300])
+    threading.Thread(target=run,daemon=True).start()
+    while len(LIVE_TASKS)>40:LIVE_TASKS.pop(next(iter(LIVE_TASKS)))
+    return t
 
 class Handler(BaseHTTPRequestHandler):
     def send_bytes(self,data,typ='application/json',code=200):
@@ -300,7 +318,7 @@ input,button{{box-sizing:border-box;width:100%;padding:14px;margin:8px 0;font:in
     def live_post(self,path,length):
         q=parse_qs(urlsplit(self.path).query)
         if not (self.local() or (path=='/api/live/input' and live_ticket_ok(q.get('t',[''])[0]))):return self.j({'error':'נדרש חיבור מאושר'},403)
-        if length>8192:raise ValueError('בקשה גדולה מדי')
+        if length>(70_000_000 if path=='/api/live/upload' else 8192):raise ValueError('בקשה גדולה מדי')
         b=json.loads(self.rfile.read(length) or b'{}')
         if path=='/api/live/ticket':return self.j({'ticket':live_ticket(),'expires_in':1200})
         if path=='/api/live/state':return self.j(BROWSER.live_state())
@@ -309,6 +327,17 @@ input,button{{box-sizing:border-box;width:100%;padding:14px;margin:8px 0;font:in
             if not browser_installed():raise RuntimeError('הדפדפן האוטונומי לא מותקן במנוע: pip install playwright ואז python -m playwright install chromium')
             return self.j(BROWSER.live_open(url,b.get('width',430),b.get('height',860)))
         if path=='/api/live/input':return self.j(BROWSER.live_input(b))
+        if path=='/api/live/task':
+            if not browser_installed():raise RuntimeError('הדפדפן לא מותקן במנוע')
+            return self.j(live_task(b.get('service'),b.get('prompt')))
+        if path=='/api/live/tasks':return self.j({'tasks':list(LIVE_TASKS.values())[-10:]})
+        if path=='/api/live/control':return self.j(BROWSER.live_take(bool(b.get('take'))))
+        if path=='/api/live/accounts':
+            if not browser_installed():raise RuntimeError('הדפדפן לא מותקן במנוע')
+            return self.j(BROWSER.live_accounts())
+        if path=='/api/live/upload':
+            import base64 as _b64
+            return self.j(BROWSER.live_upload(str(b.get('name') or 'file'),_b64.b64decode(str(b.get('data') or ''),validate=True)))
         return self.j({'error':'Not found'},404)
     def pair(self):
         extra=os.getenv('MV_TRUSTED_PROXY_HOST','')
@@ -324,6 +353,12 @@ input,button{{box-sizing:border-box;width:100%;padding:14px;margin:8px 0;font:in
     def do_GET(self):
         path=urlsplit(self.path).path
         if path=='/fonts/Rubik-Variable.ttf':return self.send_bytes((ROOT/'studio/fonts/Rubik-Variable.ttf').read_bytes(),'font/ttf')
+        if path=='/api/live/result':
+            q=parse_qs(urlsplit(self.path).query);t=LIVE_TASKS.get(q.get('id',[''])[0])
+            if not (self.local() or live_ticket_ok(q.get('t',[''])[0])):return self.j({'error':'נדרש חיבור מאושר'},403)
+            if not t or not t.get('file'):return self.j({'error':'Not found'},404)
+            f=WORK/'live-tasks'/t['file'];data=f.read_bytes()
+            return self.send_bytes(data,mimetypes.guess_type(f.name)[0] or 'application/octet-stream')
         if path in ('/api/live/stream','/api/live/frame'):
             q=parse_qs(urlsplit(self.path).query)
             if not (self.local() or live_ticket_ok(q.get('t',[''])[0])):return self.j({'error':'נדרש כרטיס צפייה'},403)
@@ -334,6 +369,7 @@ input,button{{box-sizing:border-box;width:100%;padding:14px;margin:8px 0;font:in
         if path=='/api/engine/health':
             from studio.engine_health import health
             return self.j(health(remote_paired=not self.is_loopback_host()))
+        if path=='/api/providers':return self.j(provider_registry.public())
         if path=='/api/agent/catalog':return self.j(agent.catalog(routes()))
         if path=='/api/formats':return self.j(formats.public_catalog())
         if path=='/api/connections':

@@ -19,6 +19,8 @@ from . import connections
 
 ROOT = Path(__file__).resolve().parents[1]
 PROFILE = Path(os.getenv('MV_BROWSER_PROFILE', str(ROOT / 'workspace' / 'browser-profile')))
+DOWNLOADS = Path(os.getenv('MV_WORKSPACE', str(ROOT / 'workspace'))) / 'browser-downloads'
+UPLOADS = Path(os.getenv('MV_WORKSPACE', str(ROOT / 'workspace'))) / 'browser-uploads'
 FORBIDDEN = re.compile(r'(buy|purchase|subscribe|upgrade|checkout|payment|pay now|billing|credit card|delete account|רכישה|רכוש|קנה|שדרג|מנוי|תשלום|לתשלום|כרטיס אשראי|מחק חשבון)', re.I)
 HUMAN_CHECK = re.compile(r'(captcha|i\'?m not a robot|verify you are human|unusual traffic|אני לא רובוט|אימות אנושי)', re.I)
 CREATE_WORDS = re.compile(r'^(create|generate|make|imagine|run|go|submit|send|צור|יצירה|הפק|שלח|הפעל)\b', re.I)
@@ -65,11 +67,14 @@ def ensure_display():
 
 PRIVATE_HOST = re.compile(r'^(localhost|.*\.local|.*\.internal|127\.\d+\.\d+\.\d+|10\.\d+\.\d+\.\d+|192\.168\.\d+\.\d+|172\.(1[6-9]|2\d|3[01])\.\d+\.\d+|169\.254\.\d+\.\d+|0\.0\.0\.0|\[?::1\]?|100\.(6[4-9]|[7-9]\d|1[01]\d|12[0-7])\.\d+\.\d+|.*\.ts\.net|metadata\.google\.internal)$', re.I)
 
+ALLOW_PRIVATE_FOR_TESTS = False   # unit tests serve mock sites from 127.0.0.1; never set in the app
+
 class BrowserAgent:
     """One worker thread owns Playwright (it is not thread-safe); callers submit jobs and wait."""
     def __init__(self):
         self.q = queue.Queue(); self.thread = None; self.ctx = None; self.pw = None; self.status_msg = ''
         self.live_pages = []; self.live_size = {'width': 430, 'height': 860}; self.frame_lock = threading.Lock()
+        self.agent_page = None; self.agent_service = ''; self.takeover = False; self.chooser = None; self.pending_dl = []; self.downloads = []
 
     def _ensure_thread(self):
         if self.thread and self.thread.is_alive(): return
@@ -138,14 +143,14 @@ class BrowserAgent:
         if page in self.live_pages: return
         # sign-in popups (e.g. "Continue with Google") open as new windows: show them in the live pane while open
         try:
-            page.set_viewport_size(self.live_size); self._guard(page); self.live_pages.append(page)
+            page.set_viewport_size(self.live_size); self._route_guard(page); self._watch(page); self.live_pages.append(page)
         except Exception: pass
 
-    def _guard(self, page):
+    def _route_guard(self, page):
         def route(r):
             from urllib.parse import urlsplit
             host = urlsplit(r.request.url).hostname or ''
-            if r.request.url.startswith(('http:', 'https:', 'ws:', 'wss:')) and PRIVATE_HOST.match(host): return r.abort()
+            if r.request.url.startswith(('http:', 'https:', 'ws:', 'wss:')) and PRIVATE_HOST.match(host) and not ALLOW_PRIVATE_FOR_TESTS: return r.abort()
             if r.request.url.startswith(('file:', 'chrome:', 'view-source:')): return r.abort()
             return r.fallback()
         try: page.route('**/*', route)
@@ -154,13 +159,69 @@ class BrowserAgent:
     def _live(self):
         self._pump()
         self.live_pages = [p for p in self.live_pages if not p.is_closed()]
+        if self.agent_page is not None and not self.agent_page.is_closed(): return self.agent_page   # watch the agent work
         return self.live_pages[-1] if self.live_pages else None
+
+    def _watch(self, page):
+        # file pickers go to the phone/PC instead of a native dialog on the server; downloads are kept in the workspace
+        try:
+            page.on('filechooser', lambda fc: setattr(self, 'chooser', fc))
+            page.on('download', lambda d: self.pending_dl.append(d))
+        except Exception: pass
+
+    def _save_downloads(self):
+        while self.pending_dl:
+            d = self.pending_dl.pop(0)
+            try:
+                DOWNLOADS.mkdir(parents=True, exist_ok=True)
+                name = re.sub(r'[^\w.\- ]+', '_', d.suggested_filename or 'download')[:120] or 'download'
+                dest = DOWNLOADS / name; n = 1
+                while dest.exists(): dest = DOWNLOADS / f'{Path(name).stem}-{n}{Path(name).suffix}'; n += 1
+                d.save_as(str(dest)); self.downloads.append({'name': dest.name, 'size': dest.stat().st_size, 'at': time.time()})
+            except Exception as e: self.downloads.append({'name': '', 'error': str(e)[:160], 'at': time.time()})
+        self.downloads = self.downloads[-30:]
+
+    def _serve_live(self):
+        """While the agent waits on a page, answer the live view (frames, state, user input when the user took control)."""
+        live = (self._live_frame, self._live_state, self._live_input, self._live_take, self._live_accounts, self._live_upload)
+        later = []
+        while True:
+            try: job = self.q.get_nowait()
+            except queue.Empty: break
+            if job[0] not in live: later.append(job); continue
+            fn, args, box, done = job
+            try: box['result'] = fn(*args)
+            except BaseException as e: box['error'] = e
+            done.set()
+        for job in later: self.q.put(job)
+
+    def _wait(self, page, ms):
+        end = time.time() + ms / 1000
+        while True:
+            left = end - time.time()
+            if self.takeover: raise NeedUser('לקחתם שליטה בדפדפן — הסוכן עצר כאן. המשיכו ידנית, או בקשו ממנו שוב.')
+            if left <= 0: return
+            page.wait_for_timeout(min(250, left * 1000)); self._serve_live()
+
+    def _live_take(self, on):
+        self.takeover = bool(on); return self._live_state()
+
+    def _live_accounts(self):
+        from . import provider_registry
+        return {'states': provider_registry.states(self._context().cookies()), 'checked_at': time.time()}
+
+    def _live_upload(self, name, data):
+        if not self.chooser: raise RuntimeError('האתר לא ביקש קובץ כרגע')
+        UPLOADS.mkdir(parents=True, exist_ok=True)
+        dest = UPLOADS / (re.sub(r'[^\w.\- ]+', '_', str(name))[:120] or 'file'); dest.write_bytes(data)
+        fc, self.chooser = self.chooser, None
+        fc.set_files(str(dest)); return self._live_state()
 
     def _live_open(self, url, width, height):
         self.live_size = {'width': int(width), 'height': int(height)}
         ctx = self._context(); page = self._live()
         if page is None:
-            page = self._new_page(ctx); self._guard(page); self.live_pages = [page]
+            page = self._new_page(ctx); self._route_guard(page); self._watch(page); self.live_pages = [page]
         else:
             for extra in self.live_pages[1:]:
                 try: extra.close()
@@ -177,7 +238,10 @@ class BrowserAgent:
         if not page: return {'open': False}
         try: title = page.title()
         except Exception: title = ''
-        return {'open': True, 'url': page.url, 'title': title[:200], 'width': self.live_size['width'], 'height': self.live_size['height'], 'popup': len(self.live_pages) > 1}
+        self._save_downloads(); vp = page.viewport_size or self.live_size; agent = page is self.agent_page
+        return {'open': True, 'url': page.url, 'title': title[:200], 'width': vp['width'], 'height': vp['height'], 'popup': len(self.live_pages) > 1 and not agent,
+                'agent': agent, 'agent_service': self.agent_service if agent else '', 'takeover': self.takeover, 'chooser': bool(self.chooser),
+                'downloads': [d for d in self.downloads if d.get('name')][-5:]}
 
     def _live_frame(self, quality):
         page = self._live()
@@ -188,6 +252,7 @@ class BrowserAgent:
     def _live_input(self, ev):
         page = self._live()
         if not page: raise RuntimeError('הדפדפן החי לא פתוח')
+        if page is self.agent_page and not self.takeover: raise RuntimeError('הסוכן עובד בדפדפן עכשיו — לחצו "✋ קח שליטה" כדי להפעיל אותו בעצמכם')
         t = ev.get('type')
         if t == 'click':
             page.mouse.click(float(ev['x']), float(ev['y']))
@@ -201,7 +266,7 @@ class BrowserAgent:
             if key not in ('Enter', 'Backspace', 'Tab', 'Escape', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Delete', 'Home', 'End', 'PageUp', 'PageDown'): raise ValueError('מקש לא נתמך')
             page.keyboard.press(key)
         elif t == 'back':
-            if len(self.live_pages) > 1: page.close()
+            if len(self.live_pages) > 1 and page is not self.agent_page: page.close()
             else: page.go_back(wait_until='commit', timeout=20000)
         elif t == 'reload': page.reload(wait_until='commit', timeout=30000)
         elif t == 'nav': return self._live_open(ev['url'], self.live_size['width'], self.live_size['height'])
@@ -232,8 +297,9 @@ class BrowserAgent:
 
     def _generate(self, service, prompt, out_path, kind, max_wait, use_llm):
         s = connections.SERVICES[service]; ctx = self._context(); page = self._new_page(ctx); log = []
+        self._route_guard(page); self._watch(page); self.agent_page = page; self.agent_service = service; self.takeover = False
         try:
-            page.goto(s.get('create') or s['site'], wait_until='domcontentloaded', timeout=60000); page.wait_for_timeout(2500)
+            page.goto(s.get('create') or s['site'], wait_until='domcontentloaded', timeout=60000); self._wait(page, 2500)
             before = {m['src'] for m in page.evaluate(SNAPSHOT_JS)['media']}
             try:
                 self._recipe(page, prompt, log)
@@ -246,8 +312,12 @@ class BrowserAgent:
             # the prompt was submitted once: only wait for the result, never resubmit
             return self._await_media(page, before, out_path, kind, max_wait, log)
         finally:
-            try: page.close()
-            except Exception: pass
+            took = self.takeover; self.agent_page = None; self.agent_service = ''; self.takeover = False
+            if took:   # the user is driving: hand the page to the live view instead of closing it
+                page.set_viewport_size(self.live_size); self.live_pages.append(page)
+            else:
+                try: page.close()
+                except Exception: pass
 
     def _guard(self, page):
         snap = page.evaluate(SNAPSHOT_JS)
@@ -262,7 +332,7 @@ class BrowserAgent:
         if not boxes: raise RuntimeError('לא נמצאה תיבת פרומפט')
         box = max(boxes, key=lambda it: (it['tag'] == 'textarea', 'prompt' in (it['label'] + it['text']).lower() or 'describe' in it['label'].lower() or 'תאר' in it['label']))
         el = page.evaluate_handle(f'() => window.__mv[{box["i"]}]').as_element(); el.click(); el.fill(prompt) if box['tag'] != 'div' else page.keyboard.type(prompt, delay=5)
-        log.append(f'filled #{box["i"]}'); page.wait_for_timeout(600)
+        log.append(f'filled #{box["i"]}'); self._wait(page, 600)
         snap = page.evaluate(SNAPSHOT_JS)
         buttons = [it for it in snap['items'] if it['tag'] in ('button', 'div', 'a') and not it['disabled'] and CREATE_WORDS.search((it['text'] or it['label']).strip()) and not FORBIDDEN.search(it['text'] + it['label'])]
         if not buttons: raise NotSubmitted('לא נמצא כפתור יצירה ודאי')   # nothing submitted yet -> safe to hand over
@@ -271,7 +341,7 @@ class BrowserAgent:
     def _await_media(self, page, before, out_path, kind, max_wait, log):
         deadline = time.time() + max_wait; tags = {'video': ('video',), 'music': ('audio', 'video'), 'image': ('img',)}.get(kind, ('video', 'audio', 'img'))
         while time.time() < deadline:
-            page.wait_for_timeout(3000)
+            self._wait(page, 3000)
             snap = page.evaluate(SNAPSHOT_JS)
             if HUMAN_CHECK.search(snap['text']): raise NeedUser('האתר מבקש אימות אנושי. השלימו אותו בחלון הדפדפן ונסו שוב.')
             new = [m for m in snap['media'] if m['src'] not in before and m['tag'] in tags and not m['src'].startswith('data:')]
@@ -315,7 +385,7 @@ class BrowserAgent:
                 continue
             if a == 'wait':
                 if time.time() > deadline: raise TimeoutError('לא התקבלה תוצאה בזמן');
-                page.wait_for_timeout(5000); continue
+                self._wait(page, 5000); continue
             if not (0 <= i < len(snap['items'])): continue
             it = snap['items'][i]
             if FORBIDDEN.search(it['text'] + ' ' + it['label']): log.append('blocked forbidden click'); continue
@@ -326,11 +396,11 @@ class BrowserAgent:
                 if submitted and text.strip() == prompt.strip(): log.append('skip duplicate fill'); continue
                 el.click(); (el.fill(text) if it['tag'] in ('input', 'textarea') else page.keyboard.type(text, delay=5))
             elif a == 'click':
-                if submitted and CREATE_WORDS.search(it['text'] or it['label'] or ''): log.append('skip duplicate submit'); page.wait_for_timeout(4000); continue
+                if submitted and CREATE_WORDS.search(it['text'] or it['label'] or ''): log.append('skip duplicate submit'); self._wait(page, 4000); continue
                 el.click(); submitted = submitted or bool(CREATE_WORDS.search(it['text'] or it['label'] or ''))
             elif a == 'press_enter':
                 el.press('Enter'); submitted = True
-            page.wait_for_timeout(1500)
+            self._wait(page, 1500)
         raise RuntimeError('הסוכן הגיע למספר הצעדים המרבי בלי תוצאה')
 
     def _close(self):
@@ -352,6 +422,11 @@ class BrowserAgent:
     def live_frame(self, quality=62):
         if not self.ctx: return None
         with self.frame_lock: return self.call(self._live_frame, quality, timeout=20)
+    def live_take(self, on): return self.call(self._live_take, on, timeout=20)
+    def live_accounts(self): return self.call(self._live_accounts, timeout=60)
+    def live_upload(self, name, data):
+        if len(data) > 50_000_000: raise ValueError('קובץ גדול מ-50MB')
+        return self.call(self._live_upload, name, data, timeout=60)
     def live_input(self, ev):
         if ev.get('type') == 'nav': ev = {**ev, 'url': safe_url(ev.get('url'))}
         return self.call(self._live_input, ev, timeout=40)

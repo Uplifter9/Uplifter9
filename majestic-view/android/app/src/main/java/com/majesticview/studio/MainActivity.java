@@ -47,10 +47,10 @@ public class MainActivity extends Activity {
     volatile boolean localPage; byte[] pendingExport; String voiceCb;
     SecureStore store; SiwcCore siwc; TextToSpeech tts; volatile boolean ttsReady;
     final Map<String, String> ttsCallbacks = new HashMap<>();
-    static final java.util.List<String> SITES = Arrays.asList("suno.com", "www.meta.ai", "labs.google", "klingai.com", "grok.com", "app.runwayml.com", "hailuoai.video",
+    static final java.util.List<String> SITES = Arrays.asList("signup.cloud.oracle.com", "cloud.oracle.com", "suno.com", "www.meta.ai", "labs.google", "klingai.com", "grok.com", "app.runwayml.com", "hailuoai.video",
         "www.midjourney.com", "sora.com", "elevenlabs.io", "play.cartesia.ai", "www.pexels.com", "chatgpt.com", "claude.ai", "gemini.google.com", "aistudio.google.com",
         "console.anthropic.com", "platform.openai.com", "console.x.ai", "openrouter.ai", "www.perplexity.ai", "chat.deepseek.com",
-        "chat.qwen.ai", "chat.minimax.io", "accounts.google.com", "chatllm.abacus.ai", "www.easemate.ai", "copilot.microsoft.com", "github.com", "klingai.com", "app.klingai.com");
+        "chat.qwen.ai", "chat.minimax.io", "accounts.google.com", "chatllm.abacus.ai", "www.easemate.ai", "copilot.microsoft.com", "github.com", "klingai.com", "app.klingai.com", "ideogram.ai", "playground.bfl.ai", "www.comfy.org", "app.kits.ai", "vercel.com", "supabase.com", "lovable.dev");
 
     void callback(String id, JSONObject result) {
         if (id == null) return;
@@ -168,6 +168,20 @@ public class MainActivity extends Activity {
                 } else web.loadUrl(u.toString());
             });
         }
+        /** Oracle wizard: a fresh 256-bit token is made here, kept in the Keystore-backed store and returned once so the page can
+         *  put it into the cloud-init script the user pastes into Oracle. It becomes the engine token only when the user adopts the server. */
+        @JavascriptInterface public String newEngineToken() {
+            if (!allowed()) return ""; byte[] b = new byte[33]; new java.security.SecureRandom().nextBytes(b);
+            String t = android.util.Base64.encodeToString(b, android.util.Base64.URL_SAFE | android.util.Base64.NO_WRAP | android.util.Base64.NO_PADDING);
+            store.put("pending_token", t); return t;
+        }
+        /** Use the server the Oracle script installed (https://<ip>.sslip.io) with the pending token, without leaving this screen. */
+        @JavascriptInterface public boolean adoptServer(String url) {
+            if (!allowed()) return false; Uri u = safeServer(url); String t = store.get("pending_token");
+            if (u == null || t == null || t.isEmpty()) return false;
+            store.put("server", u.toString()); store.put("server_token", t); return true;
+        }
+        @JavascriptInterface public boolean hasPendingToken() { return allowed() && store.get("pending_token") != null; }
         /** GET /api/engine/health with the pairing token as a Bearer header. Only the HTTPS origin the user typed is contacted. */
         @JavascriptInterface public void testServer(String cb, String url, String token) {
             if (!allowed()) return; final Uri u = safeServer(url);
@@ -187,7 +201,7 @@ public class MainActivity extends Activity {
         @JavascriptInterface public void engineCall(String cb, String method, String path, String body) {
             if (!allowed()) return;
             async(cb, () -> {
-                if (path == null || !path.matches("/api/(live/(open|input|state|ticket)|engine/health)")) throw new Exception("נתיב לא מורשה");
+                if (path == null || !path.matches("/api/(live/(open|input|state|ticket|control|accounts|upload|task|tasks)|engine/health|providers)")) throw new Exception("נתיב לא מורשה");
                 Uri u = safeServer(store.get("server")); String tok = store.get("server_token");
                 if (u == null || tok == null) throw new Exception("לא חובר מנוע — לשונית עוד ← חיבור מנוע");
                 java.net.HttpURLConnection c = (java.net.HttpURLConnection) new java.net.URL(u.buildUpon().path(path).build().toString()).openConnection();
@@ -195,7 +209,7 @@ public class MainActivity extends Activity {
                 c.setRequestProperty("Authorization", "Bearer " + tok);
                 if ("POST".equals(method)) {
                     byte[] data = (body == null ? "{}" : body).getBytes(StandardCharsets.UTF_8);
-                    if (data.length > 8192) throw new Exception("בקשה גדולה מדי");
+                    if (data.length > (path.equals("/api/live/upload") ? 30_000_000 : 8192)) throw new Exception("בקשה גדולה מדי");
                     c.setRequestMethod("POST"); c.setDoOutput(true); c.setRequestProperty("Content-Type", "application/json"); c.getOutputStream().write(data);
                 }
                 int code = c.getResponseCode();

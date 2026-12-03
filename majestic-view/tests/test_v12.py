@@ -132,7 +132,7 @@ class MobileApp(unittest.TestCase):
         html = (ROOT / 'android/app/src/main/assets/agent.html').read_text(encoding='utf-8')
         java = (ROOT / 'android/app/src/main/java/com/majesticview/studio/MainActivity.java').read_text(encoding='utf-8')
         block = html[html.index('const PROVIDERS'):html.index('const LIVE')]
-        hosts = {urlsplit(u).hostname for u in re.findall(r"'(https://[^']+)'", block)}
+        hosts = {urlsplit(u).hostname for u in re.findall(r"[\"'](https://[^\"']+)[\"']", block)}
         self.assertGreaterEqual(len(hosts), 20)
         sites = set(re.findall(r'"([a-z0-9.-]+\.[a-z]+)"', java[java.index('SITES'):java.index(');', java.index('SITES'))]))
         self.assertEqual(hosts - sites, set())

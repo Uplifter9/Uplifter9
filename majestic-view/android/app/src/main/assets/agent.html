@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,interactive-widget=resizes-content">
-<title>Majestic View 12</title>
+<title>Majestic View 13</title>
 <style>
 @font-face{font-family:Rubik;src:url(Rubik.ttf) format('truetype');font-weight:300 900}
 :root{--bg:#08081a;--ink:#f4f5ff;--mute:#a3a8cc;--line:rgba(255,255,255,.1);--glass:rgba(20,20,46,.7);--a1:#7c4dff;--a2:#00c8ff;--a3:#ff40aa;--ok:#4ef0b0;--warn:#ffc65c;--bad:#ff6b8b}
@@ -45,7 +45,7 @@ video{width:100%;border-radius:14px;margin-top:8px;background:#000}
 .lvbar,.lvkeys{display:flex;gap:6px;align-items:center}
 .lvbar input,.lvkeys input{flex:1;min-width:0;border:1px solid var(--line);background:rgba(0,0,0,.35);color:inherit;font:inherit;font-size:13.5px;border-radius:12px;padding:9px 11px}
 .ic2{flex:none;width:38px;height:38px;border-radius:12px;border:1px solid var(--line);background:rgba(255,255,255,.07);color:inherit;font-size:17px}
-.lvscreen{position:relative;flex:none;width:100%;aspect-ratio:430/760;border-radius:18px;overflow:hidden;border:1px solid rgba(255,255,255,.16);background:radial-gradient(circle at 50% 30%,rgba(124,77,255,.25),rgba(0,0,0,.6));box-shadow:0 10px 40px rgba(0,0,0,.45);touch-action:none}
+.lvscreen{position:relative;flex:none;width:100%;aspect-ratio:var(--ar,430/760);max-height:78vh;border-radius:18px;overflow:hidden;border:1px solid rgba(255,255,255,.16);background:radial-gradient(circle at 50% 30%,rgba(124,77,255,.25),rgba(0,0,0,.6));box-shadow:0 10px 40px rgba(0,0,0,.45);touch-action:none}
 .lvscreen img{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;object-position:top;user-select:none;-webkit-user-select:none}
 .lvmsg{position:absolute;inset:0;display:grid;place-items:center;text-align:center;padding:24px;color:#dfe2ff;background:rgba(8,8,26,.84);backdrop-filter:blur(3px);font-size:14.5px;line-height:1.6}
 .lvmsg[hidden]{display:none}.lvmsg b{color:#fff}.lvmsg .btn{margin-top:10px}
@@ -77,6 +77,24 @@ textarea{flex:1;resize:none;border:0;outline:0;background:transparent;color:var(
 input.f,select.f,textarea.f{width:100%;font:inherit;font-size:14px;color:var(--ink);background:rgba(10,10,30,.6);border:1px solid var(--line);border-radius:10px;padding:9px;margin-top:6px}
 .toast{position:fixed;bottom:110px;left:50%;transform:translate(-50%,140px);background:rgba(20,20,44,.96);border:1px solid var(--line);padding:10px 16px;border-radius:12px;transition:.4s;z-index:9;font-size:14px;max-width:90vw}
 .toast.show{transform:translate(-50%,0)}
+.steps{margin:6px 0 0;padding-inline-start:20px;font-size:13px;line-height:1.7;color:var(--mute)}.steps li{margin:4px 0}.steps b{color:var(--ink)}.btn.mini{padding:4px 10px;font-size:12px;min-height:0}.work{flex:none;margin:8px 10px 0;border:1px solid rgba(255,255,255,.16);border-radius:18px;background:rgba(10,10,30,.75);overflow:hidden;display:flex;flex-direction:column;max-height:52vh;box-shadow:0 10px 40px rgba(0,0,0,.4);animation:wk .3s ease}.work[hidden]{display:none}.work.max{max-height:none;flex:1}
+@keyframes wk{from{opacity:0;transform:translateY(-8px)}}
+.workhead{display:flex;align-items:center;gap:6px;padding:6px 8px 6px 12px;font-size:13px;font-weight:700;border-bottom:1px solid var(--line)}.workhead span{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.workbody{flex:1;min-height:0;overflow:auto;display:flex;justify-content:center}.workbody .lvscreen{width:100%;height:46vh;aspect-ratio:auto;border:0;border-radius:0}.work.max .workbody .lvscreen{height:auto;min-height:60vh}
+.workbody canvas.live,.workbody video{margin:0;border-radius:0;max-height:46vh;width:auto;max-width:100%}.work.max .workbody video{max-height:none}
+.result{width:100%;padding:8px;text-align:center}.result img,.result video{max-width:100%;max-height:44vh;border-radius:12px}.result audio{width:100%;margin-top:20px}
+.workmsg{padding:18px;color:var(--mute);font-size:13.5px}
+.acts{display:flex;flex-direction:column;gap:4px;margin-bottom:6px}.acts[hidden]{display:none}
+.act{display:flex;align-items:center;gap:7px;font-size:12.5px;padding:6px 10px;border-radius:12px;background:rgba(255,255,255,.05);border:1px solid var(--line);animation:wk .25s ease}
+.act i{font-style:normal}.act b{white-space:nowrap}.act span{flex:1;min-width:0;color:var(--mute);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.act em{font-style:normal;font-weight:700;color:var(--a2);min-width:30px;text-align:end}
+.act[data-st=run] i{animation:pl 1.2s ease-in-out infinite}.act[data-st=ok] em{color:var(--ok)}.act[data-st=bad]{border-color:rgba(255,107,139,.4)}.act[data-st=bad] em{color:var(--bad)}.act[data-st=wait]{border-color:rgba(255,198,92,.4)}
+@keyframes pl{50%{opacity:.35;transform:scale(.85)}}
+.dot{width:7px;height:7px;border-radius:50%;background:rgba(255,255,255,.18);margin-inline-start:2px}.dot[data-s=connected]{background:var(--ok);box-shadow:0 0 6px var(--ok)}.dot[data-s=expired]{background:var(--warn)}.dot[data-s=pending]{background:var(--a2);animation:pl 1s infinite}.dot[data-s=not_connected]{background:rgba(255,107,139,.6)}
+.lvover{position:absolute;inset:auto 8px 8px 8px;display:flex;flex-wrap:wrap;gap:6px;justify-content:flex-end;align-items:center;pointer-events:none}.lvover>*{pointer-events:auto}
+.lvchip,.lvagent{border:1px solid rgba(255,255,255,.2);background:rgba(8,8,26,.82);color:#fff;font:inherit;font-size:12px;padding:6px 10px;border-radius:999px;backdrop-filter:blur(6px)}.lvchip[hidden],.lvagent[hidden]{display:none}
+.lvagent{margin-inline-end:auto}.lvagent button{border:0;background:var(--a1);color:#fff;border-radius:999px;font:inherit;font-size:12px;padding:3px 8px;margin-inline-start:4px}
+.lvscreen.full{position:fixed;inset:0;z-index:50;width:100vw;height:100vh;aspect-ratio:auto;border-radius:0}
+.lvscreen:fullscreen{width:100vw;height:100vh;aspect-ratio:auto;border-radius:0;background:#000}
 </style>
 </head>
 <body>
@@ -84,12 +102,14 @@ input.f,select.f,textarea.f{width:100%;font:inherit;font-size:14px;color:var(--i
   <nav><button class="on" data-v="agent">סוכן</button><button data-v="browser">🌐 דפדפן</button><button data-v="conn">חיבורים</button><button data-v="more">עוד</button></nav></header>
 
 <section class="view on" id="v-agent">
+  <div class="work" id="work" hidden><div class="workhead"><span id="workTitle"></span><button class="ic2" id="workMax" aria-label="הגדל">⤢</button><button class="ic2" id="workClose" aria-label="סגור">✕</button></div><div class="workbody" id="workBody"></div></div>
   <div class="feed" id="feed">
     <div class="empty" id="empty"><h1>מה נפיק <span class="grad">היום?</span></h1>
       <p>כתבו או אמרו 🎤 מה אתם רוצים. הסוכן כותב סטוריבורד, מפיק סרטון עם מוזיקה, קריינות ואפקטים — כאן בטלפון — ואפשר לתקן אותו בצ'אט.</p>
       <div class="ex" id="examples"></div></div>
   </div>
   <form class="composer" id="composer">
+    <div class="acts" id="acts" hidden aria-live="polite"></div>
     <div class="opts"><input id="len" placeholder="אורך: 30 שניות"><select id="ratio"><option value="9:16">אנכי 9:16</option><option value="16:9">אופקי 16:9</option><option value="1:1">ריבועי</option></select>
       <select id="res"><option value="540">540p</option><option value="720">720p</option><option value="360">360p חסכוני</option></select></div>
     <div class="inrow"><button type="button" class="ic" id="mic" aria-label="הקלטה">🎤</button><textarea id="msg" rows="1" placeholder="למשל: סרטון הסבר על מחזור המים, 30 שניות, עם קריינות"></textarea><button class="ic send" aria-label="שלח">➤</button></div>
@@ -100,7 +120,7 @@ input.f,select.f,textarea.f{width:100%;font:inherit;font-size:14px;color:var(--i
 <section class="view" id="v-browser"><div class="lv">
   <div class="lvtop" id="lvTop"></div>
   <div class="lvbar"><button class="ic2" id="lvBack" aria-label="אחורה">→</button><input id="lvUrl" dir="ltr" placeholder="כתובת או בחרו שירות" autocomplete="off" enterkeyhint="go"><button class="ic2" id="lvReload" aria-label="רענון">⟳</button><button class="ic2" id="lvExt" aria-label="פתח בדפדפן הטלפון" title="פתח ב-Chrome">↗</button></div>
-  <div class="lvscreen" id="lvScreen"><img id="lvImg" alt="" draggable="false"><div class="lvmsg" id="lvMsg"></div><div class="lvbusy" id="lvBusy" hidden></div></div>
+  <div class="lvscreen" id="lvScreen"><img id="lvImg" alt="" draggable="false"><div class="lvmsg" id="lvMsg"></div><div class="lvbusy" id="lvBusy" hidden></div><div class="lvover"><div class="lvagent" id="lvAgent" hidden></div><button class="lvchip" id="lvUp" hidden>📎 האתר מבקש קובץ — בחרו</button><span class="lvchip" id="lvDl" hidden></span><button class="lvchip" id="lvFull" aria-label="מסך מלא">⛶</button></div><input type="file" id="lvUpFile" hidden></div>
   <div class="lvkeys"><input id="lvType" placeholder="⌨️ הקלדה לדפדפן…" autocomplete="off" autocapitalize="off" spellcheck="false" enterkeyhint="send"><button class="ic2" id="lvBs" aria-label="מחק">⌫</button><button class="ic2" id="lvEnter" aria-label="אנטר">↵</button></div>
   <div class="lvbot" id="lvBot"></div>
   <p class="lvnote">הדפדפן רץ במנוע שלכם (מחשב / Oracle / ענן) עם פרופיל קבוע: מתחברים פעם אחת — גם עם Google — והסוכן משתמש בחשבון. סיסמאות לא נשמרות באפליקציה.</p>
@@ -121,13 +141,21 @@ input.f,select.f,textarea.f{width:100%;font:inherit;font-size:14px;color:var(--i
 </div></section>
 
 <section class="view" id="v-more"><div class="page">
+  <div class="card" id="oracleCard"><h3>☁️ שרת חינמי משלכם — Oracle Cloud</h3><p class="sub">שרת שפועל כל הזמן, בחינם, עם דפדפן Chromium (Playwright) ומנוע האולפן. אתם פותחים חשבון ויוצרים מכונה, ומכאן הכול מותקן לבד.</p>
+    <ol class="steps">
+      <li>פתחו חשבון Oracle Cloud Free Tier (נדרש אימות בכרטיס אשראי; לא מחויבים בתוכנית החינמית). <button class="btn sec mini" id="orSignup">פתח הרשמה</button></li>
+      <li>Compute ← Instances ← <b>Create instance</b>: תמונה <b>Ubuntu 24.04</b>, צורה <b>Ampere VM.Standard.A1.Flex</b> (‏2 OCPU, ‏12GB), "Assign a public IPv4 address" מסומן.</li>
+      <li>באותו מסך: <b>Show advanced options ← Management ← Paste cloud-init script</b>, והדביקו: <button class="btn mini" id="orScript">📋 העתק סקריפט התקנה</button></li>
+      <li>פתחו פורטים: Networking ← Virtual cloud networks ← ה-VCN ← <b>Security Lists ← Default ← Add Ingress Rules</b>: מקור ‎0.0.0.0/0‎, ‏TCP, יעד <b>80,443</b>.</li>
+      <li>אחרי ~10 דקות הזינו את ה-Public IP של המכונה: <input class="f" id="orIp" placeholder="129.153.10.20" inputmode="decimal" style="direction:ltr;margin-top:6px" autocomplete="off"><div class="row"><button class="btn" id="orConnect">חבר את השרת</button></div></li>
+    </ol><div class="sub" id="orOut" aria-live="polite"></div></div>
   <div class="card"><h3>💻 חיבור מנוע — מחשב · Oracle · ענן</h3><p class="sub">חיבור פרטי למנוע שלכם (המחשב בבית דרך Tailscale, או שרת Oracle/ענן עם HTTPS ואסימון צימוד): דפדפן אוטונומי, Suno/Kling/Veo, תמונות אמיתיות, ייבוא סרטוני רשת וסרטונים ארוכים. במחשב הריצו <b dir="ltr">python install/pair_private.py</b> והעתיקו את הכתובת והאסימון. כפתור "חזור" מחזיר לכאן.</p>
     <input class="f" id="server" placeholder="https://studio.xxxx.ts.net" style="direction:ltr" autocomplete="off">
     <input class="f" id="serverTok" type="password" placeholder="אסימון צימוד (נשמר מוצפן במכשיר)" style="direction:ltr" autocomplete="off">
     <div class="row"><button class="btn sec" id="testSrv">בדיקת חיבור</button><button class="btn" id="connect">התחבר לאולפן</button></div>
     <div class="sub" id="srvHealth" aria-live="polite"></div></div>
   <div class="card"><h3>🎬 רינדור חופשי</h3><p class="sub">סרטון קצר מקטעי וידאו ותמונות מהטלפון.</p><div class="row"><button class="btn sec" id="free">פתח</button></div></div>
-  <div class="card"><h3>ℹ️ על האפליקציה</h3><p class="sub">Majestic View 12 (חבילה com.majesticview.agent) — מותקנת לצד גרסאות קודמות. מפתחות ואסימונים נשמרים מוצפנים ב-Android Keystore ולא נחשפים לדף. הגופן Rubik ברישיון SIL OFL.</p></div>
+  <div class="card"><h3>ℹ️ על האפליקציה</h3><p class="sub">Majestic View 13 (חבילה com.majesticview.agent) — מותקנת לצד גרסאות קודמות. מפתחות ואסימונים נשמרים מוצפנים ב-Android Keystore ולא נחשפים לדף. הגופן Rubik ברישיון SIL OFL.</p></div>
 </div></section>
 <div class="toast" id="toast"></div>
 
@@ -353,13 +381,16 @@ async function produce(r, board, bubble) {
     const nat = native(), voiceOn = r.voice && nat && JSON.parse(nat.status() || '{}').tts;
     const per = Math.max(2, r.secs / board.scenes.length); const scenes = board.scenes.map(s => ({ ...s, d: per }));
     if (r.voice && !voiceOn) bubble.insertAdjacentHTML('beforeend', '<div class="warn">קריינות לא זמינה (אין מנוע הקראה במכשיר או בדפדפן הזה) — הסרטון יופק עם מוזיקה וכתובית.</div>');
+    const vAct = voiceOn ? ACT.add('🎙️', 'קריינות', 'מקריא במנוע הדיבור של המכשיר') : null;
     if (voiceOn) for (let i = 0; i < scenes.length; i++) {
-      set(i / scenes.length * .3, `מכין קריינות ${i + 1}/${scenes.length}`);
+      set(i / scenes.length * .3, `מכין קריינות ${i + 1}/${scenes.length}`); vAct.set(i / scenes.length, `סצנה ${i + 1}/${scenes.length}`);
       if (!scenes[i].narration) continue;
       try { const buf = await ac.decodeAudioData(b64ToBuf(await call('tts', scenes[i].narration, r.lang, 1.0))); scenes[i].audio = buf; scenes[i].d = Math.max(scenes[i].d, buf.duration + .5); } catch (e) { console.warn(e); }
     }
+    vAct && vAct.ok('הקריינות מוכנה');
     const total = scenes.reduce((s, x) => s + x.d, 0);
-    const canvas = document.createElement('canvas'); canvas.width = W; canvas.height = H; canvas.className = 'live'; bubble.appendChild(canvas); const ctx = canvas.getContext('2d');
+    const canvas = document.createElement('canvas'); canvas.width = W; canvas.height = H; canvas.className = 'live'; WORK.node('🎬 מרנדר את הסרטון — בזמן אמת', canvas); const ctx = canvas.getContext('2d');
+    const mAct = r.music ? ACT.add('🎵', 'מוזיקה', `פסקול ${mood} מקורי (מנוע הצליל המקומי)`) : null, rAct = ACT.add('🎬', 'רינדור', 'מצייר סצנות ומקליט וידאו');
     await document.fonts.load('800 40px Rubik').catch(() => { });
     const stream = canvas.captureStream(30); dest.stream.getAudioTracks().forEach(tr => stream.addTrack(tr));
     const mime = ['video/mp4;codecs=avc1', 'video/webm;codecs=vp9,opus', 'video/webm;codecs=vp8,opus', 'video/webm'].find(m => window.MediaRecorder && MediaRecorder.isTypeSupported(m));
@@ -374,15 +405,17 @@ async function produce(r, board, bubble) {
     rec.start(500);
     await new Promise(res => { const tick = () => { const t = ac.currentTime - start; if (t >= total) return res();
       let i = scenes.length - 1; while (i > 0 && scenes[i].t0 > t) i--; const s = scenes[i]; drawScene(ctx, W, H, s, Math.max(0, t - s.t0), s.d, th, 7 + i * 13);
-      set(.3 + .7 * Math.max(0, t) / total, `מרנדר ${Math.round(Math.max(0, t))}/${Math.round(total)} שניות`); requestAnimationFrame(tick); }; requestAnimationFrame(tick); });
-    rec.stop(); await done; ac.close(); canvas.remove();
+      set(.3 + .7 * Math.max(0, t) / total, `מרנדר ${Math.round(Math.max(0, t))}/${Math.round(total)} שניות`); rAct.set(Math.max(0, t) / total, `סצנה ${i + 1}/${scenes.length}`); mAct && mAct.set(Math.max(0, t) / total); requestAnimationFrame(tick); }; requestAnimationFrame(tick); });
+    rec.stop(); await done; ac.close(); canvas.remove(); rAct.ok('הסרטון מוכן'); mAct && mAct.ok('הפסקול שולב');
     const blob = new Blob(parts, { type: mime.split(';')[0] }), url = URL.createObjectURL(blob);
     set.done();
-    bubble.insertAdjacentHTML('beforeend', `<video controls playsinline src="${url}"></video><div class="stage">${W}×${H} · ${Math.round(total)} שניות · ${(blob.size / 1e6).toFixed(1)}MB</div>
-      <div class="row"><button class="btn save">💾 שמור לטלפון</button></div><div class="stage">✏️ אפשר לתקן: "מוזיקה אפית", "בלי מוזיקה", "תקצר", "תעשה את זה 20 שניות", "סגנון מאויר", "אופקי"</div>`);
+    WORK.result('🎬 ' + (board.title || 'הסרטון מוכן'), `<video controls playsinline autoplay src="${url}"></video>`);
+    bubble.insertAdjacentHTML('beforeend', `<div class="stage">✅ הסרטון מוכן — מוצג בחלון למעלה · ${W}×${H} · ${Math.round(total)} שניות · ${(blob.size / 1e6).toFixed(1)}MB</div>
+      <div class="row"><button class="btn save">💾 שמור לטלפון</button><button class="btn sec again">▶️ הצג שוב</button></div><div class="stage">✏️ אפשר לתקן: "מוזיקה אפית", "בלי מוזיקה", "תקצר", "תעשה את זה 20 שניות", "סגנון מאויר", "אופקי"</div>`);
     bubble.querySelector('.save').onclick = () => saveBlob(blob);
+    bubble.querySelector('.again').onclick = () => WORK.result('🎬 ' + (board.title || 'הסרטון'), `<video controls playsinline autoplay src="${url}"></video>`);
     last = { r, board }; $('ctx').hidden = false; $('feed').scrollTop = 1e9; window.__lastVideo = blob;
-  } catch (e) { bubble.insertAdjacentHTML('beforeend', `<div class="warn">${esc(e.message)}</div>`); }
+  } catch (e) { bubble.insertAdjacentHTML('beforeend', `<div class="warn">${esc(e.message)}</div>`); ACT.add('⚠️', 'הפקה', '').fail(e.message); if (WORK.mode === 'node') WORK.close(); }
   finally { busy = false; }
 }
 function saveBlob(blob) {
@@ -417,10 +450,36 @@ function editLocal(text) {
   const m = t.match(/(?:כותרת|שם)[^:]*:\s*(.+)$/); if (m) { board.scenes[0].title = m[1].trim(); changed.push('כותרת חדשה'); }
   return changed;
 }
+const HEB_NAMES = { suno: ['סונו'], kling: ['קלינג'], runway: ['ראנוויי', 'רנוויי'], midjourney: ['מידג׳רני', "מידג'רני", 'מידגרני'], veo: ['וויאו', 'ויאו', 'פלואו'], sora: ['סורה'], chatgpt: ['צ׳אט ג׳יפיטי', "צ'אט ג'יפיטי", 'צאט גיפיטי', 'chat gpt'], claude: ['קלוד'], gemini: ['ג׳מיני', "ג'מיני", 'גמיני'], grok: ['גרוק'], elevenlabs: ['אילבן לאבס', 'איילבן'], ideogram: ['אידאוגרם'], minimax: ['הילואו', 'hailuo'], google: ['גוגל'] };
+const BROWSER_CREATE = ['suno', 'kling', 'runway', 'veo', 'sora', 'minimax', 'midjourney', 'ideogram', 'meta'];
+function intent(t) {
+  const low = t.toLowerCase(); let hit = null;
+  for (const p of PROVIDERS) { const names = [p[0].replace('_', ' '), p[1].toLowerCase(), ...(HEB_NAMES[p[0]] || [])]; if (names.some(n => n.length > 2 && low.includes(n.toLowerCase()))) { hit = p; break; } }
+  if (!hit) return null;
+  if (/^(פתח|תפתח|תיכנס|היכנס|כנס|התחבר|תתחבר|חבר|תחבר|open|connect|login|sign in)(\s|$)/i.test(t.trim())) return { kind: 'open', p: hit };
+  if (BROWSER_CREATE.includes(hit[0]) && /(צור|תיצור|תייצר|ייצר|תעשה|תכין|הפק|תפיק|תנפיש|generate|create|make)/i.test(t)) {
+    const prompt = t.replace(new RegExp('(^|\\s)(ב|עם|דרך|in|with|on|using)?[-־ ]?(' + [hit[1], hit[0], ...(HEB_NAMES[hit[0]] || [])].map(x => x.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('|') + ')', 'ig'), ' ').replace(/\s+/g, ' ').trim().replace(/^(בבקשה\s+)?(צור|תיצור|תייצר|ייצר|תעשה|תכין|הפק|תפיק|תנפיש|generate|create|make)(\s+(לי|me))?\s+/i, '');
+    return { kind: 'create', p: hit, prompt };
+  }
+  return null;
+}
 async function send(e) {
   e && e.preventDefault(); const t = $('msg').value.trim(); if (!t) return; if (busy) return toast('רגע — הסרטון עוד בהפקה');
   $('msg').value = ''; addMsg('me', esc(t));
   if (/^(סרטון חדש|חדש)$/.test(t)) { last = null; $('ctx').hidden = true; return; }
+  const it = !last && intent(t);
+  if (it) {
+    const [id, name, icon, url] = it.p, b = addMsg('ai', '');
+    if (it.kind === 'open') { WORK.live(`${icon} ${name}`); LIVE.open(id, url); b.insertAdjacentHTML('beforeend', `<p>פותח את ${esc(name)} בדפדפן הענן — בחלון למעלה. התחברו שם (גם עם Google); החיבור נשמר בשבילי.</p>`); return; }
+    if (!LIVE.hasEngine()) { b.insertAdjacentHTML('beforeend', `<p>כדי שאעבוד בשבילכם ב-${esc(name)} צריך מנוע עם דפדפן (שרת Oracle חינמי או המחשב שלכם) — לשונית "עוד". בינתיים אפשר <a href="#" onclick="LIVE.external();return false" style="color:var(--a2)">לפתוח את ${esc(name)} ב-Chrome</a>.</p>`); $('lvUrl').value = url; return; }
+    b.insertAdjacentHTML('beforeend', `<p>${icon} עובד ב-${esc(name)} בדפדפן הענן: מזין "${esc(it.prompt)}" ומחכה לתוצאה. אפשר לצפות בחלון למעלה, ולקחת שליטה בכל רגע.</p>`);
+    busy = true; const r = await LIVE.task(id, name, icon, it.prompt).finally(() => busy = false);
+    if (!r) return;
+    if (r.done) b.insertAdjacentHTML('beforeend', `<p>✅ מוכן — התוצר מוצג בחלון למעלה ונשמר במנוע (${esc(r.done.file)}).</p>`);
+    else if (r.needUser) b.insertAdjacentHTML('beforeend', `<div class="warn">✋ ${esc(r.needUser)}</div><p>פתחו את <a href="#" onclick="document.querySelector('nav button[data-v=browser]').click();return false" style="color:var(--a2)">הדפדפן</a>, השלימו, ובקשו שוב.</p>`);
+    else b.insertAdjacentHTML('beforeend', `<div class="warn">${esc(r.error)}</div>`);
+    return;
+  }
   const bubble = addMsg('ai', '');
   if (last) {
     let changed = editLocal(t);
@@ -435,7 +494,8 @@ async function send(e) {
   const r = parseRequest(t);
   bubble.insertAdjacentHTML('beforeend', `<div class="chips"><span class="chip">אורך ${Math.round(r.secs)} שנ׳</span><span class="chip">${r.ratio}</span><span class="chip">מוזיקה ${r.music ? r.mood : 'כבויה'}</span><span class="chip">${r.voice ? 'עם קריינות' : 'בלי קריינות'}</span></div>`);
   if (r.secs > 300) bubble.insertAdjacentHTML('beforeend', '<div class="warn">סרטון ארוך מרונדר בזמן אמת בטלפון (הוא יימשך כאורך הסרטון). לסרטונים ארוכים מאוד עדיף האולפן במחשב.</div>');
-  const board = await boardFor(r, bubble);
+  const brainAct = ACT.add('🧠', 'הסוכן', 'כותב סטוריבורד');
+  const board = await boardFor(r, bubble); brainAct.ok(board.source === 'ai' ? `${board.scenes.length} סצנות מהמוח` : `${board.scenes.length} סצנות (מקומי)`);
   bubble.insertAdjacentHTML('beforeend', `<div class="stage">🎞️ ${board.scenes.length} סצנות · ${board.source === 'ai' ? 'סטוריבורד מהמוח' : board.source === 'script' ? 'לפי התסריט שלכם' : 'שלד כותרות'}</div>`);
   produce(r, board, bubble);
 }
@@ -470,6 +530,7 @@ $('composer').onsubmit = send;
 $('msg').addEventListener('input', () => { $('msg').style.height = 'auto'; $('msg').style.height = Math.min(140, $('msg').scrollHeight) + 'px'; });
 $('mic').onclick = () => call('voice', /[a-z]/i.test($('msg').value) ? 'en' : 'he').then(t => { $('msg').value = ($('msg').value ? $('msg').value + ' ' : '') + t; }).catch(e => toast(e.message));
 $('newv').onclick = e => { e.preventDefault(); last = null; $('ctx').hidden = true; };
+document.querySelectorAll('nav button').forEach(b => b.addEventListener('click', () => { if (b.dataset.v === 'agent') WORK.reclaim(); }));
 document.querySelectorAll('nav button').forEach(b => b.onclick = () => { document.querySelectorAll('nav button').forEach(x => x.classList.toggle('on', x === b)); document.querySelectorAll('.view').forEach(v => v.classList.toggle('on', v.id === 'v-' + b.dataset.v)); if (b.dataset.v === 'conn') renderConn(); if (b.dataset.v === 'browser') LIVE.shown(); });
 $('manCopy').onclick = () => { const q = $('manReq').value.trim(); if (!q) return toast('כתבו קודם מה הסרטון'); const p = manualPrompt(parseRequest(q)); N ? N.copy(p) : navigator.clipboard.writeText(p).then(() => toast('הועתק')); };
 $('openApps').innerHTML = [['ChatGPT', 'https://chatgpt.com/'], ['Claude', 'https://claude.ai/'], ['Gemini', 'https://gemini.google.com/'], ['Grok', 'https://grok.com/'], ['Perplexity', 'https://www.perplexity.ai/'], ['DeepSeek', 'https://chat.deepseek.com/']].map(([n, u]) => `<button class="btn sec" data-open="${u}">${n}</button>`).join('');
@@ -479,6 +540,25 @@ $('manGo').onclick = () => { const q = $('manReq').value.trim(); let board; try 
   document.querySelector('nav button[data-v=agent]').click(); const r = parseRequest(q || board.title || 'סרטון'); addMsg('me', esc(q || board.title) + '\n📋 סטוריבורד מצ\'אט חיצוני'); const b = addMsg('ai', `<div class="stage">🎞️ ${board.scenes.length} סצנות מהעברה ידנית</div>`); produce(r, board, b); };
 $('server').value = N && N.savedServer ? N.savedServer() : '';
 if (N && N.hasServerToken && N.hasServerToken()) $('serverTok').placeholder = 'אסימון שמור ✓ (השאירו ריק לשימוש בו)';
+// ---- Oracle Cloud free server: the app makes the token, the VM installs itself, the app adopts https://<ip>.sslip.io ----
+const ORACLE_INSTALL = 'https://raw.githubusercontent.com/uplifter9/uplifter9/ccr-ddef892e-3nr2um/majestic-view/cloud/oracle/install.sh';
+function oracleScript(tok) { return `#!/bin/bash\n# Majestic View engine + Chromium (Playwright) — installs itself, ~10 minutes\nexport MV_TOKEN='${tok}'\ncurl -fsSL ${ORACLE_INSTALL} | bash\n`; }
+function sslipUrl(ip) { const m = String(ip).trim().match(/^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/); if (!m || m.slice(1).some(x => +x > 255)) return null;
+  const [a, b] = [+m[1], +m[2]]; if (a === 10 || a === 127 || a === 0 || (a === 192 && b === 168) || (a === 172 && b >= 16 && b <= 31) || (a === 100 && b >= 64 && b <= 127) || (a === 169 && b === 254)) return null;
+  return 'https://' + m.slice(1).join('-') + '.sslip.io'; }
+$('orSignup').onclick = () => N ? N.openSite('https://signup.cloud.oracle.com/') : window.open('https://signup.cloud.oracle.com/');
+$('orScript').onclick = () => {
+  if (!N) return toast('זמין באפליקציה');
+  if (N.hasPendingToken() && !confirm('כבר נוצר סקריפט. ליצור אסימון חדש? (השתמשו בחדש רק במכונה חדשה)')) return toast('הסקריפט הקודם עדיין בתוקף — הדביקו אותו שוב מהמכונה הקיימת');
+  N.copy(oracleScript(N.newEngineToken())); $('orOut').textContent = '📋 הסקריפט הועתק (כולל אסימון פרטי שנוצר במכשיר). הדביקו אותו ב-Oracle.';
+};
+$('orConnect').onclick = async () => {
+  const url = sslipUrl($('orIp').value), out = $('orOut'); if (!url) return toast('הזינו כתובת IP ציבורית (למשל 129.153.10.20)');
+  if (!N || !N.adoptServer(url)) return toast('קודם העתיקו את סקריפט ההתקנה (שלב 3)');
+  $('server').value = url; out.textContent = '⏳ מתחבר ל-' + url + '…';
+  try { const h = JSON.parse(await call('testServer', url, '')); out.innerHTML = `✅ השרת מחובר (גרסה ${esc(h.version)}) · ${h.browser_ready ? '🌐 Chromium מוכן' : '⏳ Chromium עדיין מותקן'}<br><button class="btn" onclick="document.querySelector('nav button[data-v=browser]').click()">פתח את דפדפן הסוכן</button>`; }
+  catch (e) { out.innerHTML = '❌ ' + esc(e.message) + '<br><small>אם עברו פחות מ-10 דקות — ההתקנה עוד רצה. אחרת בדקו את שלב 4 (פורטים 80,443).</small>'; }
+};
 $('connect').onclick = () => { const u = $('server').value.trim(); if (!/^https:\/\/[^\s/]+/i.test(u)) return toast('נדרשת כתובת HTTPS'); N ? N.connectServer(u, $('serverTok').value.trim()) : toast('זמין באפליקציה'); $('serverTok').value = ''; };
 $('testSrv').onclick = async () => {
   const u = $('server').value.trim(), out = $('srvHealth'); if (!/^https:\/\/[^\s/]+/i.test(u)) return toast('נדרשת כתובת HTTPS');
@@ -490,23 +570,69 @@ $('testSrv').onclick = async () => {
   } catch (e) { out.textContent = '❌ ' + e.message; }
 };
 
-const PROVIDERS = [
-  ['chat', [['chatgpt', 'ChatGPT', '🟢', 'https://chatgpt.com/'], ['claude', 'Claude', '🟠', 'https://claude.ai/'], ['gemini', 'Gemini', '🔷', 'https://gemini.google.com/'], ['grok', 'Grok', '⚫', 'https://grok.com/'], ['deepseek', 'DeepSeek', '🐋', 'https://chat.deepseek.com/'], ['qwen', 'Qwen', '🟣', 'https://chat.qwen.ai/'], ['minimax_chat', 'MiniMax', '🔶', 'https://chat.minimax.io/'], ['perplexity', 'Perplexity', '🔎', 'https://www.perplexity.ai/'], ['copilot', 'Copilot', '🪁', 'https://copilot.microsoft.com/'], ['github_copilot', 'GitHub', '🐙', 'https://github.com/copilot'], ['meta', 'Meta AI', '🔵', 'https://www.meta.ai/'], ['abacus', 'Abacus', '🧮', 'https://chatllm.abacus.ai/'], ['easemate', 'EaseMate', '✳️', 'https://www.easemate.ai/']]],
-  ['create', [['veo', 'Flow / Veo', '🎥', 'https://labs.google/fx/tools/flow'], ['kling', 'Kling', '🎞️', 'https://klingai.com/'], ['runway', 'Runway', '🛫', 'https://app.runwayml.com/'], ['minimax', 'Hailuo', '🌊', 'https://hailuoai.video/'], ['sora', 'Sora', '🌀', 'https://sora.com/'], ['midjourney', 'Midjourney', '⛵', 'https://www.midjourney.com/'], ['suno', 'Suno', '🎵', 'https://suno.com/create'], ['elevenlabs', 'ElevenLabs', '🎙️', 'https://elevenlabs.io/app'], ['cartesia', 'Cartesia', '🔊', 'https://play.cartesia.ai/'], ['google', 'Google', '🔐', 'https://accounts.google.com/']]],
-];
+const PROVIDERS = [["chatgpt", "ChatGPT", "🟢", "https://chatgpt.com/", "chat", 1], ["claude", "Claude", "🟠", "https://claude.ai/", "chat", 1], ["gemini", "Gemini", "🔷", "https://gemini.google.com/", "chat", 1], ["grok", "Grok", "⚫", "https://grok.com/", "chat", 1], ["deepseek", "DeepSeek", "🐋", "https://chat.deepseek.com/", "chat", 1], ["qwen", "Qwen", "🟣", "https://chat.qwen.ai/", "chat", 1], ["minimax_chat", "MiniMax", "🔶", "https://chat.minimax.io/", "chat", 1], ["perplexity", "Perplexity", "🔎", "https://www.perplexity.ai/", "chat", 1], ["copilot", "Copilot", "🪁", "https://copilot.microsoft.com/", "chat", 0], ["github_copilot", "GitHub Copilot", "🐙", "https://github.com/copilot", "chat", 0], ["meta", "Meta AI", "🔵", "https://www.meta.ai/", "chat", 0], ["abacus", "Abacus", "🧮", "https://chatllm.abacus.ai/", "chat", 1], ["easemate", "EaseMate", "✳️", "https://www.easemate.ai/", "chat", 1], ["midjourney", "Midjourney", "⛵", "https://www.midjourney.com/", "create", 1], ["kling", "Kling", "🎞️", "https://klingai.com/", "create", 1], ["runway", "Runway", "🛫", "https://app.runwayml.com/", "create", 1], ["veo", "Flow / Veo", "🎥", "https://labs.google/fx/tools/flow", "create", 1], ["sora", "Sora", "🌀", "https://sora.com/", "create", 1], ["minimax", "Hailuo", "🌊", "https://hailuoai.video/", "create", 1], ["ideogram", "Ideogram", "🔤", "https://ideogram.ai/", "create", 1], ["flux", "Flux", "⚡", "https://playground.bfl.ai/", "create", 0], ["comfyui", "ComfyUI", "🧩", "https://www.comfy.org/", "create", 0], ["suno", "Suno", "🎵", "https://suno.com/create", "audio", 1], ["elevenlabs", "ElevenLabs", "🎙️", "https://elevenlabs.io/app", "audio", 1], ["cartesia", "Cartesia", "🔊", "https://play.cartesia.ai/", "audio", 1], ["kits", "Kits AI", "🎚️", "https://app.kits.ai/", "audio", 1], ["vercel", "Vercel", "▲", "https://vercel.com/login", "infra", 0], ["oracle", "Oracle Cloud", "☁️", "https://cloud.oracle.com/", "infra", 0], ["supabase", "Supabase", "🟩", "https://supabase.com/dashboard", "infra", 0], ["github", "GitHub", "🐙", "https://github.com/login", "infra", 0], ["lovable", "Lovable", "💜", "https://lovable.dev/", "infra", 1], ["google", "Google", "🔐", "https://accounts.google.com/", "infra", 1]];   // generated from studio/provider_registry.json
+const STATE_LABEL = { connected: 'מחובר — נמצאה התחברות בדפדפן', expired: 'החיבור פג תוקף', not_connected: 'לא מחובר', unknown: 'אין בדיקה אוטומטית לשירות הזה', pending: 'ממתין להתחברות' };
+const ACT = (() => {   // live activity feed above the prompt bar: only real steps, real percentages
+  const box = $('acts');
+  function add(icon, name, text) {
+    const el = document.createElement('div'); el.className = 'act'; el.dataset.st = 'run';
+    el.innerHTML = `<i>${icon}</i><b>${esc(name)}</b><span></span><em></em>`; box.prepend(el); box.hidden = false;
+    [...box.children].slice(4).forEach(x => x.remove());
+    const h = {
+      set(pct, t) { if (t) el.querySelector('span').textContent = t; el.querySelector('em').textContent = pct == null ? '' : Math.round(pct * 100) + '%'; return h; },
+      ok(t) { el.dataset.st = 'ok'; h.set(null, t); el.querySelector('em').textContent = '✓'; setTimeout(() => { el.remove(); box.hidden = !box.children.length; }, 9000); return h; },
+      fail(t) { el.dataset.st = 'bad'; h.set(null, t); el.querySelector('em').textContent = '!'; return h; },
+      wait(t) { el.dataset.st = 'wait'; h.set(null, t); el.querySelector('em').textContent = '✋'; return h; },
+    };
+    return h.set(null, text);
+  }
+  return { add };
+})();
+const WORK = (() => {   // the one central window: browser while the agent works there, then the finished result in the same place
+  const w = $('work'), body = $('workBody'), title = $('workTitle'), scr = $('lvScreen'), home = scr.parentNode, after = scr.nextSibling;
+  let mode = 'idle';
+  function open(t, m) { mode = m; title.textContent = t; w.hidden = false; $('empty')?.remove(); }
+  function live(t) { open(t, 'live'); body.replaceChildren(scr); }
+  function node(t, el) { if (mode === 'live') home.insertBefore(scr, after); open(t, 'node'); body.replaceChildren(el); }
+  function result(t, html) { const d = document.createElement('div'); d.className = 'result'; d.innerHTML = html; node(t, d); return d; }
+  function close() { if (mode === 'live') home.insertBefore(scr, after); mode = 'idle'; w.hidden = true; body.replaceChildren(); }
+  function giveBack() { if (mode === 'live') { home.insertBefore(scr, after); body.innerHTML = '<div class="workmsg">🌐 הדפדפן פתוח בלשונית "דפדפן"</div>'; mode = 'away'; } }
+  function reclaim() { if (mode === 'away') live(title.textContent); }
+  $('workClose').onclick = close;
+  $('workMax').onclick = () => w.classList.toggle('max');
+  return { live, node, result, close, giveBack, reclaim, get mode() { return mode; } };
+})();
 const LIVE = (() => {
   const img = $('lvImg'), msg = $('lvMsg'), busy = $('lvBusy'), scr = $('lvScreen');
-  let st = { open: false, width: 430, height: 760 }, base = '', ticket = '', active = null, ready = false;
-  const btn = ([id, n, ic, u]) => `<button class="lvp" data-id="${id}" data-url="${u}"><i>${ic}</i>${esc(n)}</button>`;
-  $('lvTop').innerHTML = PROVIDERS[0][1].map(btn).join(''); $('lvBot').innerHTML = PROVIDERS[1][1].map(btn).join('');
+  let st = { open: false, width: 430, height: 760 }, base = '', ticket = '', active = null, ready = false, states = {}, poll = null;
+  const btn = ([id, n, ic, u, cat, g]) => `<button class="lvp" data-id="${id}" data-url="${u}" title="${g ? 'כניסה בדף הרשמי (כולל Google)' : 'כניסה בדף הרשמי'}"><i>${ic}</i>${esc(n)}<b class="dot" data-s="unknown"></b></button>`;
+  $('lvTop').innerHTML = PROVIDERS.filter(p => p[4] === 'chat').map(btn).join('');
+  $('lvBot').innerHTML = PROVIDERS.filter(p => p[4] !== 'chat').map(btn).join('');
   const engine = (method, path, body) => call('engineCall', method, path, JSON.stringify(body || {})).then(t => JSON.parse(t));
   const hasEngine = () => !!(native() && native().savedServer && native().savedServer() && native().hasServerToken && native().hasServerToken());
   const show = (html) => { msg.innerHTML = html; msg.hidden = !html; };
   const noEngine = (u) => show(`<div>🌐 <b>דפדפן הסוכן</b><br>כדי לראות כאן דפדפן חי ולהתחבר (גם עם Google), חברו מנוע: המחשב שלכם, Oracle או ענן.<br><button class="btn" onclick="document.querySelector('nav button[data-v=more]').click()">חיבור מנוע</button>${u ? `<br><button class="btn sec" onclick="LIVE.external()">פתח בדפדפן הטלפון</button>` : ''}</div>`);
+  function paintStates() {
+    document.querySelectorAll('.lvp').forEach(b => { const s = states[b.dataset.id] || (b.dataset.id === active && st.open ? 'pending' : 'unknown'); const d = b.querySelector('.dot'); d.dataset.s = s; b.title = STATE_LABEL[s]; });
+  }
+  async function accounts() { try { states = (await engine('POST', '/api/live/accounts')).states || {}; } catch (e) { } paintStates(); }
   async function stream() {
     const t = await engine('POST', '/api/live/ticket'); ticket = t.ticket; base = native().savedServer().replace(/\/$/, '');
-    img.src = `${base}/api/live/stream?t=${ticket}&q=60&_=${Date.now()}`;
+    img.src = `${base}/api/live/stream?t=${ticket}&q=60&_=${Date.now()}`; watch();
   }
+  function bar() {   // overlay on the screen: who is driving, file requests, downloads
+    if (st.width && st.height) scr.style.setProperty('--ar', `${st.width}/${st.height}`);
+    const a = $('lvAgent'); a.hidden = !st.agent;
+    if (st.agent) a.innerHTML = st.takeover ? '✋ אתם שולטים — הסוכן עצר' : `🤖 הסוכן עובד ב-${esc(st.agent_service || 'דפדפן')} · <button id="lvTake">✋ קח שליטה</button>`;
+    const tk = $('lvTake'); if (tk) tk.onclick = () => engine('POST', '/api/live/control', { take: true }).then(s => { st = s; bar(); toast('אתם שולטים בדפדפן'); }).catch(e => toast(e.message));
+    $('lvUp').hidden = !st.chooser; $('lvDl').hidden = !(st.downloads || []).length;
+    if ((st.downloads || []).length) $('lvDl').textContent = `📥 ${st.downloads.length} ירדו למנוע`;
+    $('lvDl').title = (st.downloads || []).map(d => d.name).join('\n');
+  }
+  function watch() { clearInterval(poll); poll = setInterval(async () => {
+    if (document.hidden || !(document.querySelector('#v-browser.on') || WORK.mode === 'live')) return;
+    try { st = await engine('POST', '/api/live/state'); if (st.url && document.activeElement !== $('lvUrl')) $('lvUrl').value = st.url; bar(); } catch (e) { }
+  }, 2500); }
   img.onerror = () => { if (st.open) { show('<div>⚠️ השידור נותק — מתחבר מחדש…</div>'); setTimeout(() => stream().catch(() => { }), 1500); } };
   img.onload = () => { if (img.naturalWidth) show(''); };
   async function open(id, url) {
@@ -516,13 +642,14 @@ const LIVE = (() => {
     try {
       const w = 430, h = Math.round(w * scr.clientHeight / Math.max(1, scr.clientWidth)) || 760;
       st = await engine('POST', '/api/live/open', id && id !== 'url' ? { provider: id, width: w, height: h } : { url, width: w, height: h });
-      $('lvUrl').value = st.url || url; if (!img.src || !ticket) await stream(); else show('');
+      $('lvUrl').value = st.url || url; if (!img.src || !ticket) await stream(); else show(''); paintStates(); bar();
+      setTimeout(accounts, 4000);
     } catch (e) { show(`<div>❌ ${esc(e.message)}</div>`); }
     finally { busy.hidden = true; }
   }
   let sending = Promise.resolve();
   function send(ev) {   // keep the order of taps / keys
-    sending = sending.then(() => engine('POST', '/api/live/input', ev)).then(s => { st = s; if (s.url) $('lvUrl').value = s.url; }).catch(e => toast(e.message));
+    sending = sending.then(() => engine('POST', '/api/live/input', ev)).then(s => { st = s; if (s.url) $('lvUrl').value = s.url; bar(); }).catch(e => toast(e.message));
     return sending;
   }
   function point(cx, cy) {
@@ -532,7 +659,8 @@ const LIVE = (() => {
   }
   function ripple(cx, cy) { const d = document.createElement('div'), r = scr.getBoundingClientRect(); d.className = 'lvtap'; d.style.left = (cx - r.left) + 'px'; d.style.top = (cy - r.top) + 'px'; scr.appendChild(d); setTimeout(() => d.remove(), 500); }
   let t0 = null;
-  scr.addEventListener('pointerdown', e => { if (!st.open) return; t0 = { x: e.clientX, y: e.clientY, last: e.clientY }; scr.setPointerCapture(e.pointerId); });
+  const onImg = e => e.target === img || e.target === scr || e.target.classList.contains('lvtap');
+  scr.addEventListener('pointerdown', e => { if (!st.open || !onImg(e)) return; t0 = { x: e.clientX, y: e.clientY, last: e.clientY }; scr.setPointerCapture(e.pointerId); });
   scr.addEventListener('pointermove', e => { if (!t0) return; const dy = t0.last - e.clientY; if (Math.abs(e.clientY - t0.y) > 12 && Math.abs(dy) > 24) { const p = point(e.clientX, e.clientY) || { x: 100, y: 100 }; const r = img.getBoundingClientRect(); send({ type: 'scroll', x: p.x, y: p.y, dy: Math.round(dy * st.height / r.height * 1.6) }); t0.last = e.clientY; t0.moved = true; } });
   scr.addEventListener('pointerup', e => { if (!t0) return; const moved = t0.moved || Math.hypot(e.clientX - t0.x, e.clientY - t0.y) > 12; t0 = null; if (moved) return; const p = point(e.clientX, e.clientY); if (p) { ripple(e.clientX, e.clientY); send({ type: 'click', ...p }); } });
   scr.addEventListener('wheel', e => { if (!st.open) return; e.preventDefault(); const p = point(e.clientX, e.clientY) || { x: 100, y: 100 }; send({ type: 'scroll', ...p, dy: Math.round(e.deltaY) }); }, { passive: false });
@@ -549,12 +677,41 @@ const LIVE = (() => {
   document.querySelectorAll('.lvp').forEach(b => b.onclick = () => open(b.dataset.id, b.dataset.url));
   const external = () => { const u = $('lvUrl').value.trim(); if (!u) return toast('בחרו שירות'); N ? N.openSite(/^https?:\/\//.test(u) ? u : 'https://' + u) : window.open(u, '_blank', 'noopener'); };
   $('lvExt').onclick = external;
+  $('lvFull').onclick = () => { if (document.fullscreenElement) document.exitFullscreen(); else (scr.requestFullscreen ? scr.requestFullscreen().catch(() => scr.classList.toggle('full')) : scr.classList.toggle('full')); };
+  $('lvUpFile').onchange = async e => {
+    const f = e.target.files[0]; e.target.value = ''; if (!f) return; if (f.size > 20e6) return toast('עד 20MB להעלאה מהטלפון');
+    const b64 = await new Promise(r => { const rd = new FileReader(); rd.onload = () => r(String(rd.result).split(',')[1]); rd.readAsDataURL(f); });
+    toast('⏫ מעלה ' + f.name + '…'); engine('POST', '/api/live/upload', { name: f.name, data: b64 }).then(s => { st = s; bar(); toast('✅ הקובץ נשלח לאתר'); }).catch(er => toast(er.message));
+  };
+  $('lvUp').onclick = () => $('lvUpFile').click();
+  async function task(service, name, icon, prompt) {   // the agent works in the engine's browser; watch it in the central window
+    if (!hasEngine()) return null;
+    const a = ACT.add(icon, name, 'פותח את השירות בדפדפן הענן');
+    try {
+      const t = await engine('POST', '/api/live/task', { service, prompt });
+      WORK.live(`${icon} ${name} — הסוכן עובד`); active = service; await new Promise(r => setTimeout(r, 1200)); if (!ticket) await stream(); else { st = await engine('POST', '/api/live/state'); bar(); }
+      a.set(null, 'מזין את הפרומפט ומחכה לתוצאה');
+      for (;;) {
+        await new Promise(r => setTimeout(r, 4000));
+        const list = (await engine('POST', '/api/live/tasks')).tasks || [], cur = list.find(x => x.id === t.id);
+        if (!cur) throw new Error('המשימה לא נמצאה במנוע');
+        if (cur.state === 'running') { a.set(null, `עובד… ${Math.round(Date.now() / 1000 - cur.started)} שניות`); continue; }
+        if (cur.state === 'need_user') { a.wait(cur.message); return { needUser: cur.message }; }
+        if (cur.state === 'error') { a.fail(cur.message); return { error: cur.message }; }
+        a.ok('התוצר התקבל'); const u = `${base}/api/live/result?id=${cur.id}&t=${ticket}`;
+        const tag = cur.kind === 'image' ? `<img src="${u}" alt="">` : cur.kind === 'music' ? `<audio controls src="${u}"></audio>` : `<video controls playsinline src="${u}"></video>`;
+        WORK.result(`${icon} ${name} — מוכן`, tag + `<div class="stage">${esc(cur.file)} · ${(cur.size / 1e6).toFixed(1)}MB · נשמר גם במנוע</div>`);
+        return { done: cur };
+      }
+    } catch (e) { a.fail(e.message); return { error: e.message }; }
+  }
   return {
-    external, open,
+    external, open, task, hasEngine, accounts,
     async shown() {
+      if (WORK.mode === 'live') WORK.giveBack();
       if (ready) return; ready = true;
       if (!hasEngine()) return noEngine();
-      try { st = await engine('POST', '/api/live/state'); if (st.open) { $('lvUrl').value = st.url; await stream(); } else show('<div>🌐 בחרו שירות למעלה או למטה — הוא ייפתח כאן, בדפדפן החי של המנוע שלכם.</div>'); }
+      try { st = await engine('POST', '/api/live/state'); if (st.open) { $('lvUrl').value = st.url; await stream(); bar(); } else show('<div>🌐 בחרו שירות למעלה או למטה — הוא ייפתח כאן, בדפדפן החי של המנוע שלכם.</div>'); accounts(); }
       catch (e) { show(`<div>❌ המנוע לא זמין: ${esc(e.message)}<br><button class="btn" onclick="document.querySelector('nav button[data-v=more]').click()">בדיקת חיבור</button></div>`); ready = false; }
     },
   };

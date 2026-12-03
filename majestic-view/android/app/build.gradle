@@ -2,7 +2,7 @@ plugins { id 'com.android.application' }
 android {
     namespace 'com.majesticview.studio'
     compileSdk 35
-    defaultConfig { applicationId 'com.majesticview.agent'; minSdk 26; targetSdk 35; versionCode 121; versionName '12.1' }
+    defaultConfig { applicationId 'com.majesticview.agent'; minSdk 26; targetSdk 35; versionCode 130; versionName '13.0' }
     compileOptions { sourceCompatibility JavaVersion.VERSION_17; targetCompatibility JavaVersion.VERSION_17 }
     packaging { resources { excludes += ['META-INF/*.kotlin_module', 'META-INF/DEPENDENCIES', 'META-INF/LICENSE*', 'META-INF/NOTICE*', 'META-INF/versions/**', 'META-INF/*.version'] } }
 }

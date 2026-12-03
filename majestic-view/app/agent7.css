@@ -155,3 +155,9 @@ dialog::backdrop{background:rgba(0,0,0,.6)}
 .lvscreen img{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;object-position:top center;user-select:none}
 .lvmsg{position:absolute;inset:0;display:grid;place-items:center;color:#dfe2ff;text-align:center;padding:20px;background:rgba(8,8,26,.84);backdrop-filter:blur(3px)}
 .lvmsg[hidden]{display:none}
+
+.lvp .dot{display:inline-block;width:7px;height:7px;border-radius:50%;background:rgba(255,255,255,.2);margin-inline-start:6px;vertical-align:middle}.lvp .dot[data-s=connected]{background:#4ef0b0;box-shadow:0 0 6px #4ef0b0}.lvp .dot[data-s=expired]{background:#ffc65c}.lvp .dot[data-s=not_connected]{background:rgba(255,107,139,.65)}
+.lvover{position:absolute;inset:auto 10px 10px 10px;display:flex;flex-wrap:wrap;gap:6px;justify-content:flex-end;align-items:center;pointer-events:none}.lvover>*{pointer-events:auto}
+.lvchip,.lvagent{border:1px solid rgba(255,255,255,.2);background:rgba(8,8,26,.82);color:#fff;font:inherit;font-size:12.5px;padding:6px 11px;border-radius:999px;cursor:pointer}.lvchip[hidden],.lvagent[hidden]{display:none}
+.lvagent{margin-inline-end:auto;cursor:default}.lvagent button{border:0;background:#7c4dff;color:#fff;border-radius:999px;font:inherit;font-size:12px;padding:3px 9px;margin-inline-start:4px;cursor:pointer}
+.lvscreen:fullscreen{background:#000}.lvscreen:fullscreen img{width:100%;height:100%;object-fit:contain}

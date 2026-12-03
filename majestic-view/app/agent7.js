@@ -177,10 +177,17 @@ function mcpDialog(id) {
 /* ---------- ChatGPT plan (Sign in with ChatGPT) ---------- */
 let siwcPoll = null;
 /* ---------- live browser (studio side; same engine endpoints the phone uses) ---------- */
-const LV_SITES = [['chatgpt','ChatGPT'],['claude','Claude'],['gemini','Gemini'],['grok','Grok'],['deepseek','DeepSeek'],['qwen','Qwen'],['perplexity','Perplexity'],['copilot','Copilot'],['meta','Meta AI'],['minimax_chat','MiniMax'],['abacus','Abacus'],['easemate','EaseMate'],['github_copilot','GitHub']];
-const LV_CREATE = [['veo','Flow / Veo'],['kling','Kling'],['runway','Runway'],['minimax','Hailuo'],['sora','Sora'],['midjourney','Midjourney'],['suno','Suno'],['elevenlabs','ElevenLabs'],['cartesia','Cartesia'],['google','Google 🔐']];
+let LV_PROVIDERS = [];   // from /api/providers (studio/provider_registry.json)
 const LV = { st: { open: false, width: 1024, height: 700 }, wired: false, q: Promise.resolve() };
-function lvSend(ev) { LV.q = LV.q.then(() => api('/api/live/input', ev)).then(s => { LV.st = s; if (s.url) $('lvUrl').value = s.url; }).catch(e => toast(e.message)); }
+function lvSend(ev) { LV.q = LV.q.then(() => api('/api/live/input', ev)).then(s => { LV.st = s; if (s.url) $('lvUrl').value = s.url; lvBar(); }).catch(e => toast(e.message)); }
+const LV_STATE = { connected: 'מחובר — נמצאה התחברות בדפדפן', expired: 'החיבור פג תוקף', not_connected: 'לא מחובר', unknown: 'אין בדיקה אוטומטית לשירות הזה' };
+function lvBar() {   // who drives (agent / you), file requests, downloads
+  const st = LV.st, a = $('lvAgent'); a.hidden = !st.agent;
+  if (st.agent) a.innerHTML = st.takeover ? '✋ אתם שולטים — הסוכן עצר' : `🤖 הסוכן עובד ב-${esc(st.agent_service || 'דפדפן')} <button id="lvTake">✋ קח שליטה</button>`;
+  const tk = $('lvTake'); if (tk) tk.onclick = () => api('/api/live/control', { take: true }).then(s => { LV.st = s; lvBar(); }).catch(e => toast(e.message));
+  $('lvUp').hidden = !st.chooser; const dl = st.downloads || []; $('lvDl').hidden = !dl.length; $('lvDl').textContent = `📥 ${dl.length} קבצים ירדו לתיקיית browser-downloads`; $('lvDl').title = dl.map(d => d.name).join('\n');
+}
+async function lvAccounts() { try { const r = await api('/api/live/accounts', {}); document.querySelectorAll('.lvp').forEach(b => { const s = r.states[b.dataset.id] || 'unknown'; b.querySelector('.dot').dataset.s = s; b.title = LV_STATE[s]; }); } catch (e) { } }
 function lvPoint(e) { const img = $('lvImg'), r = img.getBoundingClientRect(), st = LV.st, k = Math.min(r.width / st.width, r.height / st.height), w = st.width * k;
   const x = (e.clientX - r.left - (r.width - w) / 2) / k, y = (e.clientY - r.top) / k; return x >= 0 && y >= 0 && x <= st.width && y <= st.height ? { x: Math.round(x), y: Math.round(y) } : null; }
 async function lvOpen(id, url) {
@@ -192,12 +199,19 @@ async function lvOpen(id, url) {
 }
 function wireLive() {
   if (LV.wired) return; LV.wired = true;
-  const b = ([id, n]) => `<button class="lvp" data-id="${id}">${esc(n)}</button>`;
-  $('lvTop').innerHTML = LV_SITES.map(b).join(''); $('lvBot').innerHTML = LV_CREATE.map(b).join('');
-  document.querySelectorAll('.lvp').forEach(x => x.onclick = () => lvOpen(x.dataset.id));
+  const b = p => `<button class="lvp" data-id="${p.id}" title="${p.google ? 'כניסה בדף הרשמי (כולל Google)' : 'כניסה בדף הרשמי'}">${p.icon} ${esc(p.name)}<b class="dot" data-s="unknown"></b></button>`;
+  api('/api/providers').then(r => { LV_PROVIDERS = r.providers;
+    $('lvTop').innerHTML = LV_PROVIDERS.filter(p => p.cat === 'chat').map(b).join(''); $('lvBot').innerHTML = LV_PROVIDERS.filter(p => p.cat !== 'chat').map(b).join('');
+    document.querySelectorAll('.lvp').forEach(x => x.onclick = () => lvOpen(x.dataset.id).then(() => setTimeout(lvAccounts, 4000))); lvAccounts(); }).catch(e => toast(e.message));
+  $('lvFull').onclick = () => document.fullscreenElement ? document.exitFullscreen() : $('lvScreen').requestFullscreen().catch(() => { });
+  $('lvUp').onclick = () => $('lvUpFile').click();
+  $('lvUpFile').onchange = async e => { const f = e.target.files[0]; e.target.value = ''; if (!f) return; if (f.size > 50e6) return toast('עד 50MB');
+    const data = await new Promise(r => { const rd = new FileReader(); rd.onload = () => r(String(rd.result).split(',')[1]); rd.readAsDataURL(f); });
+    api('/api/live/upload', { name: f.name, data }).then(s => { LV.st = s; lvBar(); toast('✅ הקובץ נשלח לאתר'); }).catch(er => toast(er.message)); };
+  setInterval(() => { if (document.hidden || !LV.st.open) return; api('/api/live/state', {}).then(s => { LV.st = s; if (s.url && document.activeElement !== $('lvUrl')) $('lvUrl').value = s.url; lvBar(); }).catch(() => { }); }, 2500);
   const img = $('lvImg'), scr = $('lvScreen');
   img.onerror = () => { if (LV.st.open) setTimeout(() => img.src = '/api/live/stream?q=70&_=' + Date.now(), 1500); };
-  scr.addEventListener('click', e => { const p = lvPoint(e); if (p && LV.st.open) { scr.focus(); lvSend({ type: 'click', ...p }); } });
+  scr.addEventListener('click', e => { if (e.target.closest('.lvover')) return; const p = lvPoint(e); if (p && LV.st.open) { scr.focus(); lvSend({ type: 'click', ...p }); } });
   scr.addEventListener('wheel', e => { if (!LV.st.open) return; e.preventDefault(); const p = lvPoint(e) || { x: 50, y: 50 }; lvSend({ type: 'scroll', ...p, dy: Math.round(e.deltaY) }); }, { passive: false });
   scr.addEventListener('keydown', e => { if (!LV.st.open || e.ctrlKey || e.metaKey) return;
     if (e.key.length === 1) { e.preventDefault(); lvSend({ type: 'type', text: e.key }); }

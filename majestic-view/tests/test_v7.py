@@ -127,6 +127,7 @@ class ConnectionStore(unittest.TestCase):
 class AutonomousBrowser(unittest.TestCase):
     def test_connect_check_generate_and_safety(self):
         from studio import browser_agent as ba
+        ba.ALLOW_PRIVATE_FOR_TESTS = True; self.addCleanup(setattr, ba, 'ALLOW_PRIVATE_FOR_TESTS', False)   # mock site on 127.0.0.1
         with tempfile.TemporaryDirectory() as d:
             site = Path(d) / 'site'; site.mkdir()
             ff('-f', 'lavfi', '-i', 'testsrc2=s=160x90:r=24:d=1', '-pix_fmt', 'yuv420p', site / 'out.mp4')
