@@ -50,6 +50,7 @@
       <label class="len"><span>אורך</span><input id="length" placeholder="לפי הבקשה" list="lenList" aria-label="אורך הסרטון"></label>
       <datalist id="lenList"><option value="15 שניות"><option value="30 שניות"><option value="דקה"><option value="3 דקות"><option value="10 דקות"><option value="חצי שעה"><option value="שעה"><option value="שעתיים"></datalist>
       <select id="provider" class="hidden" aria-label="ספק וידאו"></select>
+      <label class="spend" title="סימן MAJESTIC VIEW עדין בפינה"><input type="checkbox" id="watermark"> סימן מים</label>
       <label class="spend hidden" id="spendWrap"><input type="checkbox" id="authorized"> אישור הוצאת קרדיטים</label>
     </div>
     <div class="input-row">
@@ -70,6 +71,31 @@
   <div class="page">
     <h2>חיבורים</h2>
     <p class="sub">מחברים פעם אחת — זה נשמר. מפתחות נשמרים רק במחשב שלכם (providers/secrets.local.json) ואינם נשלחים לדפדפן.</p>
+
+    <section class="block">
+      <h3>🩺 תקינות המנוע <small>בדיקה מקומית, בלי רשת ובלי חשיפת סודות</small></h3>
+      <div class="card" id="healthCard"><p class="sub">בודק…</p></div>
+    </section>
+
+    <section class="block">
+      <h3>📱 חיבור הטלפון <small>צימוד פרטי דרך Tailscale — בלי לחשוף את המחשב לאינטרנט</small></h3>
+      <div class="card"><ol class="sub" style="line-height:1.8">
+        <li>התקינו <a href="https://tailscale.com/download" target="_blank" rel="noopener">Tailscale</a> במחשב ובטלפון, והתחברו באותו חשבון.</li>
+        <li>במחשב: <code dir="ltr">python install/pair_private.py</code> — יודפסו כתובת פרטית ואסימון צימוד.</li>
+        <li>בטלפון: Majestic View 12 ← "עוד" ← "חיבור למחשב" ← הדביקו כתובת ואסימון ← "בדיקת חיבור" ← "התחבר".</li></ol>
+        <p class="sub" id="remoteState"></p></div>
+    </section>
+
+    <section class="block">
+      <h3>🔗 ייבוא סרטון מהרשת <small>YouTube, ‏Vimeo, ‏TikTok ועוד — מטא-דאטה ציבורית; הורדה רק באישור זכויות</small></h3>
+      <div class="card">
+        <div class="row"><input id="wvUrl" placeholder="https://www.youtube.com/watch?v=..." style="direction:ltr"><button class="btn sec" id="wvInspect">בדוק קישור</button></div>
+        <div id="wvInfo" class="sub" aria-live="polite"></div>
+        <label class="sub"><input type="checkbox" id="wvRights"> אני מאשר/ת שהפלטפורמה מתירה הורדה ושיש לי זכות להשתמש בסרטון</label>
+        <div class="row"><button class="btn" id="wvDownload" disabled>הורד והוסף לסרטון הבא</button></div>
+        <p class="note">בלי עוגיות, סיסמאות, רשימות השמעה, תוכן פרטי או עקיפת DRM. עד 30 דקות ו-100MB, מומר ל-MP4. הקטע מצורף לבקשה הבאה בצ'אט כקליפ אמיתי.</p>
+      </div>
+    </section>
 
     <section class="block">
       <h3>💬 ChatGPT במנוי שלכם <small>Sign in with ChatGPT — בלי מפתח API; השימוש נספר במכסת המנוי</small></h3>

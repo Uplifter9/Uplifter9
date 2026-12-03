@@ -12,7 +12,8 @@ from studio import audio_lab as lab
 from studio.balances import balances
 from studio.quality import plan as quality_plan
 from studio import extensions as ext
-from studio import stock, clip_import, agent, formats, prompt_agent, longform, connections, editor, extras, siwc, cli_agents
+from studio import stock, clip_import, agent, formats, prompt_agent, longform, connections, editor, extras, siwc, cli_agents, private_pairing, web_video
+import secrets
 from studio.browser_agent import AGENT as BROWSER, installed as browser_installed, has_display
 connections.load_into_env()
 WORK=Path(os.getenv('MV_WORKSPACE',str(ROOT/'workspace'))).resolve(); WORK.mkdir(parents=True,exist_ok=True)
@@ -218,17 +219,66 @@ def agent_asset_task(jid,p):
             status(jid,state='done',progress=100,lab_files=[name],upload_id=uid,asset_kind='video' if name.endswith('mp4') else 'audio')
         except Exception as e:status(jid,state='error',error=str(e)[:500]+'; not retried automatically.')
 
+def web_video_task(jid,p):
+    try:
+        status(jid,state='media',progress=15)
+        prov=web_video.download(p['url'],WORK/jid/'agent.mp4',p.get('authorized'))
+        json_write(WORK/jid/'report.json',prov)
+        uid=uuid.uuid4().hex;(WORK/'uploads').mkdir(exist_ok=True);shutil.copyfile(WORK/jid/'agent.mp4',WORK/'uploads'/uid)
+        status(jid,state='done',progress=100,lab_files=['agent.mp4'],upload_id=uid,asset_kind='video',provenance=prov)
+    except Exception as e:status(jid,state='error',error=str(e)[:300])
+
 class Handler(BaseHTTPRequestHandler):
     def send_bytes(self,data,typ='application/json',code=200):
         self.send_response(code);self.send_header('Content-Type',typ);self.send_header('Content-Length',str(len(data)));self.send_header('Cache-Control','no-store');self.end_headers();self.wfile.write(data)
     def j(self,data,code=200):self.send_bytes(json.dumps(data,ensure_ascii=False).encode(),'application/json; charset=utf-8',code)
+    def is_loopback_host(self):
+        return self.headers.get('Host','').rsplit(':',1)[0].strip('[]') in ('localhost','127.0.0.1','::1')
+    def paired_proxy(self):
+        """בקשה שהגיעה דרך שרת HTTPS פרטי (Tailscale Serve) לשם המארח המוגדר, עם אסימון צימוד חזק."""
+        extra=os.getenv('MV_TRUSTED_PROXY_HOST',''); token=os.getenv('MV_REMOTE_TOKEN','')
+        return bool(extra) and len(token)>=32 and self.headers.get('Host','').split(':')[0]==extra
+    def remote_authorized(self):
+        if not self.paired_proxy():return False
+        extra=os.getenv('MV_TRUSTED_PROXY_HOST',''); token=os.getenv('MV_REMOTE_TOKEN','')
+        origin=self.headers.get('Origin')
+        if origin and origin!='https://'+extra:return False
+        if secrets.compare_digest(self.headers.get('Authorization',''),'Bearer '+token):return True
+        return private_pairing.verify(self.headers.get('Cookie',''),token)
     def local(self):
-        host=self.headers.get('Host',''); allowed={'localhost','127.0.0.1'}; extra=os.getenv('MV_TRUSTED_PROXY_HOST','')
-        if extra:allowed.add(extra)
-        return host.split(':')[0] in allowed and (not self.headers.get('Origin') or self.headers['Origin'] in ('http://'+host,'https://'+host))
+        host=self.headers.get('Host','')
+        if self.is_loopback_host():
+            return not self.headers.get('Origin') or self.headers['Origin'] in ('http://'+host,'https://'+host)
+        return self.remote_authorized()
+    def pairing_page(self,error=''):
+        msg=f"<p class=err>{error}</p>" if error else ''
+        html=f"""<!doctype html><html lang=he dir=rtl><meta charset=utf-8><meta name=viewport content='width=device-width, initial-scale=1'><title>Majestic View · צימוד</title>
+<style>@font-face{{font-family:Rubik;src:url(/fonts/Rubik-Variable.ttf)}}body{{margin:0;min-height:100vh;display:grid;place-items:center;background:radial-gradient(circle at 20% 0,#3b2a7a,#0b0d1a 60%);color:#f4f2ff;font:17px Rubik,system-ui}}
+main{{width:min(420px,88vw);padding:28px;border-radius:24px;background:rgba(255,255,255,.06);border:1px solid rgba(255,255,255,.12);backdrop-filter:blur(14px)}}h1{{margin:0 0 6px;font-size:26px}}p{{opacity:.8;line-height:1.5}}
+input,button{{box-sizing:border-box;width:100%;padding:14px;margin:8px 0;font:inherit;border-radius:14px;border:1px solid rgba(255,255,255,.18);background:rgba(0,0,0,.3);color:inherit}}button{{background:linear-gradient(90deg,#8b5cf6,#ec4899);border:0;font-weight:700;cursor:pointer}}.err{{color:#fca5a5}}</style>
+<main><h1>✦ Majestic View</h1><p>כניסה פרטית למנוע במחשב שלך. הזינו את אסימון הצימוד שהודפס במחשב (הקובץ ‎~/.majestic-view/pairing-token‎).</p>{msg}
+<form method=post action=/pair><input name=token type=password required autocomplete=off aria-label='אסימון צימוד' placeholder='אסימון צימוד'><button>התחברות</button></form><p style='font-size:13px'>החיבור נשמר 12 שעות במכשיר הזה בלבד.</p></main></html>"""
+        self.send_bytes(html.encode(),'text/html; charset=utf-8',403 if error else 200)
+    def pair(self):
+        extra=os.getenv('MV_TRUSTED_PROXY_HOST','')
+        # Origin 'null' = the Android app's one-time WebView form post; the token itself is still required.
+        if not self.paired_proxy() or self.headers.get('Origin') not in (None,'null','https://'+extra):return self.j({'error':'נדרשת כתובת HTTPS פרטית'},403)
+        try:
+            length=int(self.headers.get('Content-Length',0))
+            if not 0<length<=1024:raise ValueError
+            submitted=parse_qs(self.rfile.read(length).decode('utf-8'),max_num_fields=2).get('token',[''])[0].strip()
+        except (ValueError,UnicodeError):return self.pairing_page('בקשת צימוד לא תקינה')
+        if not secrets.compare_digest(submitted.encode(),os.getenv('MV_REMOTE_TOKEN','').encode()):return self.pairing_page('אסימון שגוי')
+        self.send_response(303);self.send_header('Location','/');self.send_header('Set-Cookie',private_pairing.cookie(os.getenv('MV_REMOTE_TOKEN','')));self.send_header('Cache-Control','no-store');self.send_header('Content-Length','0');self.end_headers()
     def do_GET(self):
         path=urlsplit(self.path).path
-        if not self.local():return self.j({'error':'Local origin required'},403)
+        if path=='/fonts/Rubik-Variable.ttf':return self.send_bytes((ROOT/'studio/fonts/Rubik-Variable.ttf').read_bytes(),'font/ttf')
+        if not self.local():
+            if self.paired_proxy() and not path.startswith('/api/'):return self.pairing_page()
+            return self.j({'error':'Local origin required'},403)
+        if path=='/api/engine/health':
+            from studio.engine_health import health
+            return self.j(health(remote_paired=not self.is_loopback_host()))
         if path=='/api/agent/catalog':return self.j(agent.catalog(routes()))
         if path=='/api/formats':return self.j(formats.public_catalog())
         if path=='/api/connections':
@@ -282,9 +332,17 @@ class Handler(BaseHTTPRequestHandler):
                     return
         return self.j({'error':'Not found'},404)
     def do_POST(self):
+        if urlsplit(self.path).path=='/pair':return self.pair()
         if not self.local():return self.j({'error':'Local origin required'},403)
         try:
             length=int(self.headers.get('Content-Length',0));path=urlsplit(self.path).path
+            if path in ('/api/web-video/inspect','/api/web-video/download'):
+                if length>4096:raise ValueError('בקשה גדולה מדי')
+                b=json.loads(self.rfile.read(length) or b'{}');info=web_video.identify(b.get('url'))
+                if path.endswith('/inspect'):return self.j(web_video.inspect(info['url']))
+                if b.get('authorized') is not True:raise PermissionError('אשרו שהפלטפורמה מתירה הורדה ושיש לכם זכויות שימוש')
+                jid=uuid.uuid4().hex;(WORK/jid).mkdir();jobs[jid]={'id':jid,'title':'ייבוא סרטון · '+info['provider'],'state':'queued','progress':0,'kind':'web_video'};status(jid)
+                threading.Thread(target=web_video_task,args=(jid,{'url':info['url'],'authorized':True}),daemon=True).start();return self.j(jobs[jid],202)
             if path.startswith('/api/siwc/'):
                 b=json.loads(self.rfile.read(length)) if length else {}
                 if path=='/api/siwc/start':

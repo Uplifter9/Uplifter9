@@ -1,0 +1,479 @@
+<!doctype html>
+<html lang="he" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,interactive-widget=resizes-content">
+<title>Majestic View 12</title>
+<style>
+@font-face{font-family:Rubik;src:url(Rubik.ttf) format('truetype');font-weight:300 900}
+:root{--bg:#08081a;--ink:#f4f5ff;--mute:#a3a8cc;--line:rgba(255,255,255,.1);--glass:rgba(20,20,46,.7);--a1:#7c4dff;--a2:#00c8ff;--a3:#ff40aa;--ok:#4ef0b0;--warn:#ffc65c;--bad:#ff6b8b}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{height:100%;margin:0}
+body{font-family:Rubik,system-ui,sans-serif;background:var(--bg);color:var(--ink);display:flex;flex-direction:column;overflow:hidden}
+body::before{content:"";position:fixed;inset:-30vmax;z-index:-1;background:radial-gradient(circle at 70% 20%,rgba(124,77,255,.45),transparent 40%),radial-gradient(circle at 20% 60%,rgba(0,200,255,.3),transparent 40%),radial-gradient(circle at 60% 90%,rgba(255,64,170,.3),transparent 40%);filter:blur(40px);animation:d 30s ease-in-out infinite alternate}
+@keyframes d{to{transform:translate(4vmax,-3vmax) scale(1.1)}}
+header{display:flex;align-items:center;gap:8px;padding:10px 12px;border-bottom:1px solid var(--line);background:rgba(8,8,26,.7);backdrop-filter:blur(12px)}
+.logo{width:30px;height:30px;border-radius:10px;display:grid;place-items:center;font-weight:900;font-size:13px;background:conic-gradient(from 200deg,var(--a1),var(--a2),var(--a3),var(--a1))}
+nav{display:flex;gap:2px;margin-inline-start:auto;overflow-x:auto}
+nav button{border:0;background:transparent;color:var(--mute);font:inherit;font-size:13.5px;padding:7px 9px;border-radius:10px;white-space:nowrap}
+nav button.on{background:rgba(124,77,255,.3);color:#fff}
+.view{display:none;flex:1;min-height:0;flex-direction:column}.view.on{display:flex}
+.feed{flex:1;overflow-y:auto;padding:14px 12px 8px}
+.empty{text-align:center;margin-top:6vh}
+.empty h1{font-size:40px;margin:0 0 8px;font-weight:900}
+.grad{background:linear-gradient(100deg,var(--a2),var(--a1),var(--a3));-webkit-background-clip:text;color:transparent}
+.empty p{color:var(--mute);font-size:15px;line-height:1.6}
+.ex{display:flex;flex-direction:column;gap:7px;margin-top:14px}
+.ex button,.chipbtn{border:1px solid var(--line);background:rgba(255,255,255,.05);color:#dde0ff;border-radius:14px;padding:10px 12px;font:inherit;font-size:14px;text-align:start}
+.msg{margin:10px 0;display:flex}.msg.me{justify-content:flex-start}.msg.ai{justify-content:flex-end}
+.bubble{border:1px solid var(--line);background:var(--glass);border-radius:18px;padding:11px 13px;font-size:15px;line-height:1.55;max-width:100%}
+.msg.me .bubble{background:linear-gradient(120deg,rgba(124,77,255,.4),rgba(0,200,255,.25));max-width:85%;white-space:pre-wrap}
+.msg.ai .bubble{width:100%}
+.who{font-size:12px;color:var(--mute);margin-bottom:4px}
+.chips{display:flex;flex-wrap:wrap;gap:5px;margin:6px 0}.chip{font-size:12px;padding:3px 8px;border-radius:9px;background:rgba(255,255,255,.08)}
+.warn{margin-top:6px;padding:8px 10px;border-radius:11px;background:rgba(255,198,92,.12);border:1px solid rgba(255,198,92,.35);color:#ffe2a8;font-size:13.5px}
+.bar{height:7px;border-radius:7px;background:rgba(255,255,255,.08);overflow:hidden;margin-top:8px}.bar i{display:block;height:100%;width:0;background:linear-gradient(90deg,var(--a1),var(--a2),var(--a3));transition:width .4s}
+.stage{font-size:13px;color:var(--mute);margin-top:5px}
+canvas.live{width:100%;border-radius:14px;margin-top:8px;background:#000}
+video{width:100%;border-radius:14px;margin-top:8px;background:#000}
+.pgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(96px,1fr));gap:8px;margin-top:8px}
+.pv{display:flex;flex-direction:column;align-items:center;gap:4px;padding:10px 6px;border-radius:16px;border:1px solid rgba(255,255,255,.12);background:linear-gradient(160deg,rgba(255,255,255,.08),rgba(255,255,255,.02));color:inherit;font:inherit;font-size:13px;font-weight:600;cursor:pointer;transition:transform .15s,border-color .15s}
+.pv:active{transform:scale(.96)}.pv:hover{border-color:rgba(167,139,250,.7)}.pv i{font-style:normal;font-size:22px}.pv small{font-weight:400;opacity:.6;font-size:11px}
+.pgh{margin:12px 0 0;font-size:13px;opacity:.75}
+.row{display:flex;gap:6px;margin-top:8px;flex-wrap:wrap}
+.btn{border:0;font:inherit;font-size:14px;padding:9px 14px;border-radius:12px;color:#fff;background:linear-gradient(120deg,var(--a1),var(--a2))}
+.btn.sec{background:rgba(255,255,255,.1)}.btn.dark{background:#000;border:1px solid rgba(255,255,255,.35);border-radius:999px;font-weight:700}
+.composer{padding:8px 10px calc(10px + env(safe-area-inset-bottom));background:linear-gradient(180deg,transparent,rgba(8,8,26,.95) 35%)}
+.opts{display:flex;gap:6px;margin-bottom:6px;overflow-x:auto}
+.opts select,.opts input{font:inherit;font-size:13px;color:var(--ink);background:rgba(255,255,255,.08);border:1px solid var(--line);border-radius:10px;padding:6px 8px}
+.opts input{width:96px}
+.inrow{display:flex;align-items:flex-end;gap:5px;padding:6px;border-radius:22px;background:var(--glass);border:1px solid var(--line)}
+textarea{flex:1;resize:none;border:0;outline:0;background:transparent;color:var(--ink);font:inherit;font-size:16px;line-height:1.45;padding:8px 6px;max-height:140px}
+.ic{width:42px;height:42px;border-radius:14px;border:0;background:transparent;color:var(--mute);display:grid;place-items:center;flex:none;font-size:20px}
+.send{background:linear-gradient(120deg,var(--a1),var(--a2));color:#fff}
+.ctx{font-size:12.5px;color:var(--mute);margin-top:5px}
+.page{flex:1;overflow-y:auto;padding:14px 12px 40px}
+.card{border:1px solid var(--line);background:rgba(255,255,255,.05);border-radius:16px;padding:12px;margin-bottom:12px}
+.card h3{margin:0 0 6px;font-size:16px}.sub{color:var(--mute);font-size:13px;line-height:1.5}
+.badge{display:inline-block;font-size:12px;padding:2px 8px;border-radius:8px;background:rgba(255,255,255,.08);color:var(--mute)}.badge.ok{background:rgba(78,240,176,.18);color:#bfffe4}
+input.f,select.f,textarea.f{width:100%;font:inherit;font-size:14px;color:var(--ink);background:rgba(10,10,30,.6);border:1px solid var(--line);border-radius:10px;padding:9px;margin-top:6px}
+.toast{position:fixed;bottom:110px;left:50%;transform:translate(-50%,140px);background:rgba(20,20,44,.96);border:1px solid var(--line);padding:10px 16px;border-radius:12px;transition:.4s;z-index:9;font-size:14px;max-width:90vw}
+.toast.show{transform:translate(-50%,0)}
+</style>
+</head>
+<body>
+<header><span class="logo">MV</span><b style="font-size:14px;letter-spacing:.06em">MAJESTIC VIEW 12</b>
+  <nav><button class="on" data-v="agent">סוכן</button><button data-v="conn">חיבורים</button><button data-v="more">עוד</button></nav></header>
+
+<section class="view on" id="v-agent">
+  <div class="feed" id="feed">
+    <div class="empty" id="empty"><h1>מה נפיק <span class="grad">היום?</span></h1>
+      <p>כתבו או אמרו 🎤 מה אתם רוצים. הסוכן כותב סטוריבורד, מפיק סרטון עם מוזיקה, קריינות ואפקטים — כאן בטלפון — ואפשר לתקן אותו בצ'אט.</p>
+      <div class="ex" id="examples"></div></div>
+  </div>
+  <form class="composer" id="composer">
+    <div class="opts"><input id="len" placeholder="אורך: 30 שניות"><select id="ratio"><option value="9:16">אנכי 9:16</option><option value="16:9">אופקי 16:9</option><option value="1:1">ריבועי</option></select>
+      <select id="res"><option value="540">540p</option><option value="720">720p</option><option value="360">360p חסכוני</option></select></div>
+    <div class="inrow"><button type="button" class="ic" id="mic" aria-label="הקלטה">🎤</button><textarea id="msg" rows="1" placeholder="למשל: סרטון הסבר על מחזור המים, 30 שניות, עם קריינות"></textarea><button class="ic send" aria-label="שלח">➤</button></div>
+    <div class="ctx" id="ctx" hidden>✏️ עורכים את הסרטון האחרון — כתבו מה לשנות, או <a href="#" id="newv" style="color:var(--a2)">סרטון חדש</a></div>
+  </form>
+</section>
+
+<section class="view" id="v-conn"><div class="page">
+  <div class="card" id="chatgptCard"></div>
+  <div class="card"><h3>🧠 מוח הסוכן</h3><p class="sub">מי כותב את הסטוריבורד ומבין תיקונים.</p>
+    <select class="f" id="brain"><option value="auto">אוטומטי (ChatGPT אם מחובר, אחרת מפתח API שמור)</option><option value="chatgpt">ChatGPT במנוי</option><option value="claude">Claude (API)</option><option value="openai">ChatGPT API</option><option value="gemini">Gemini (API — יש שכבה חינמית)</option><option value="grok">Grok (API)</option><option value="openrouter">OpenRouter</option><option value="none">בלי מודל (תסריט שלי / העברה ידנית)</option></select></div>
+  <div id="apiCards"></div>
+  <div class="card"><h3>🔑 כניסה רשמית לספקים</h3><p class="sub">לחיצה פותחת את דף הכניסה הרשמי של הספק בדפדפן הטלפון (Chrome) — שם אפשר "Continue with Google". Google לא מאפשרת כניסה כזו בתוך WebView, ולכן היא נפתחת בנפרד. <b>כניסה לאתר לבדה לא מחברת אותו לסוכן:</b> לסוכן מחברים את "מוח הסוכן" למעלה (ChatGPT במנוי או מפתח API), או משתמשים בדפדפן האוטונומי של האולפן במחשב.</p>
+    <div id="provGrid"></div></div>
+  <div class="card"><h3>📋 העברה ידנית מכל אפליקציית צ'אט</h3>
+    <p class="sub">עובד עם כל מנוי: Claude, ‏Gemini, ‏Grok, ‏ChatGPT, ‏Meta AI, ‏Perplexity, ‏DeepSeek. 1) כתבו מה הסרטון 2) העתיקו הנחיה 3) הדביקו באפליקציה ושלחו 4) העתיקו את התשובה וחזרו לכאן 5) הדביקו והפיקו.</p>
+    <input class="f" id="manReq" placeholder="מה הסרטון?">
+    <div class="row"><button class="btn" id="manCopy">העתק הנחיה</button></div>
+    <div class="row" id="openApps"></div>
+    <textarea class="f" id="manJson" rows="4" placeholder="הדביקו כאן את ה-JSON שהצ'אט החזיר" style="direction:ltr"></textarea>
+    <div class="row"><button class="btn sec" id="manPaste">הדבק מהלוח</button><button class="btn" id="manGo">הפק סרטון</button></div></div>
+</div></section>
+
+<section class="view" id="v-more"><div class="page">
+  <div class="card"><h3>💻 חיבור מנוע — מחשב · Oracle · ענן</h3><p class="sub">חיבור פרטי למנוע שלכם (המחשב בבית דרך Tailscale, או שרת Oracle/ענן עם HTTPS ואסימון צימוד): דפדפן אוטונומי, Suno/Kling/Veo, תמונות אמיתיות, ייבוא סרטוני רשת וסרטונים ארוכים. במחשב הריצו <b dir="ltr">python install/pair_private.py</b> והעתיקו את הכתובת והאסימון. כפתור "חזור" מחזיר לכאן.</p>
+    <input class="f" id="server" placeholder="https://studio.xxxx.ts.net" style="direction:ltr" autocomplete="off">
+    <input class="f" id="serverTok" type="password" placeholder="אסימון צימוד (נשמר מוצפן במכשיר)" style="direction:ltr" autocomplete="off">
+    <div class="row"><button class="btn sec" id="testSrv">בדיקת חיבור</button><button class="btn" id="connect">התחבר לאולפן</button></div>
+    <div class="sub" id="srvHealth" aria-live="polite"></div></div>
+  <div class="card"><h3>🎬 רינדור חופשי</h3><p class="sub">סרטון קצר מקטעי וידאו ותמונות מהטלפון.</p><div class="row"><button class="btn sec" id="free">פתח</button></div></div>
+  <div class="card"><h3>ℹ️ על האפליקציה</h3><p class="sub">Majestic View 12 (חבילה com.majesticview.agent) — מותקנת לצד גרסאות קודמות. מפתחות ואסימונים נשמרים מוצפנים ב-Android Keystore ולא נחשפים לדף. הגופן Rubik ברישיון SIL OFL.</p></div>
+</div></section>
+<div class="toast" id="toast"></div>
+
+<script>
+'use strict';
+const $ = id => document.getElementById(id);
+const N = window.MajesticNative || null;   // native bridge (absent when opened in a desktop browser for testing)
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+function toast(m) { const t = $('toast'); t.textContent = m; t.classList.add('show'); clearTimeout(t._h); t._h = setTimeout(() => t.classList.remove('show'), 3800); }
+const pend = {}; let seq = 0;
+window.__mv = (id, json) => { const p = pend[id]; if (!p) return; delete pend[id]; const r = JSON.parse(json); r.ok ? p.res(r.value) : p.rej(new Error(r.error || 'שגיאה')); };
+function call(method, ...args) {
+  return new Promise((res, rej) => {
+    const id = 'c' + (++seq); pend[id] = { res, rej };
+    if (N && N[method]) N[method](id, ...args); else if (window.MV_STUB && MV_STUB[method]) MV_STUB[method](id, ...args); else rej(new Error('לא זמין בדפדפן הזה'));
+  });
+}
+const native = () => N || window.MV_STUB_SYNC || null;
+
+/* ===================== request parsing (Hebrew) ===================== */
+const HEBNUM = { 'אחת': 1, 'אחד': 1, 'שתי': 2, 'שתיים': 2, 'שני': 2, 'שלוש': 3, 'שלושה': 3, 'ארבע': 4, 'חמש': 5, 'חמישה': 5, 'שש': 6, 'עשר': 10, 'עשרים': 20, 'שלושים': 30, 'ארבעים': 40, 'חמישים': 50, 'שישים': 60 };
+const num = t => /^\d+(\.\d+)?$/.test(t) ? +t : HEBNUM[t];
+function duration(t) {
+  t = (t || '').toLowerCase(); let m;
+  if ((m = t.match(/(\d{1,2}):([0-5]\d)(?::([0-5]\d))?/))) return m[3] ? +m[1] * 3600 + +m[2] * 60 + +m[3] : +m[1] * 60 + +m[2];
+  if (/דקה\s*וחצי/.test(t)) return 90; if (/חצי\s*דקה/.test(t)) return 30; if (/חצי\s*שעה/.test(t)) return 1800; if (/שעה\s*וחצי/.test(t)) return 5400;
+  if ((m = t.match(/(\d+(?:\.\d+)?|[א-ת]+)\s*(שעות|שעה|hours?)/)) && num(m[1])) return num(m[1]) * 3600;
+  if ((m = t.match(/(\d+(?:\.\d+)?|[א-ת]+)\s*(דקות|דק'|minutes?|min)/)) && num(m[1])) return num(m[1]) * 60;
+  if ((m = t.match(/(\d+(?:\.\d+)?|[א-ת]+)\s*(שניות|שנ'|seconds?|sec|s\b)/)) && num(m[1])) return num(m[1]);
+  if (/(^|\s)דקה($|[\s,.])/.test(t)) return 60; if (/^\d+$/.test(t.trim())) return +t.trim();
+  return null;
+}
+const has = (t, w) => new RegExp('(^|[^\\u0590-\\u05FFa-z])[והבכלמש]{0,2}' + w.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '($|[^\\u0590-\\u05FFa-z])', 'i').test(t);
+const any = (t, ws) => ws.some(w => has(t, w));
+const MOODS = { epic: ['אפי', 'אפית', 'טריילר', 'epic'], upbeat: ['אנרגטי', 'אנרגטית', 'שמח', 'קצבי', 'ריל', 'טיקטוק'], calm: ['רגוע', 'רגועה', 'שקט', 'מדיטציה', 'ילדים'],
+  dramatic: ['דרמטי', 'דרמטית', 'מתח', 'מסתורי'], electronic: ['אלקטרוני', 'אלקטרונית', 'טכנולוגיה', 'נתונים', 'הייטק'], cinematic: ['קולנועי', 'קולנועית', 'דוקומנטרי', 'היסטוריה'], playful: ['שובב', 'מצחיק', 'סיפור'] };
+function parseRequest(text) {
+  const instr = text.split(/(?:תסריט|script)\s*[:：]/i)[0].split('\n')[0];
+  const script = (text.match(/(?:תסריט|script)\s*[:：]\s*([\s\S]+)$/i) || [])[1];
+  const lines = script ? script.split(/\n+|(?<=[.!?])\s+/).map(s => s.trim()).filter(Boolean) : [];
+  let secs = duration($('len').value) || duration(instr) || (lines.length ? Math.max(lines.length * 5, lines.join(' ').split(/\s+/).length / 2.3) : 30);
+  let ratio = $('ratio').value; if (any(instr, ['אופקי', 'יוטיוב', 'youtube'])) ratio = '16:9'; if (any(instr, ['ריבועי'])) ratio = '1:1'; if (any(instr, ['אנכי', 'ריל', 'טיקטוק', 'סטורי'])) ratio = '9:16';
+  let mood = 'cinematic'; for (const [k, ws] of Object.entries(MOODS)) if (any(instr, ws)) { mood = k; break; }
+  const voice = any(instr, ['בלי קריינות', 'ללא קריינות']) ? false : any(instr, ['קריינות', 'קריין', 'עם קול', 'מדובב', 'narration']);
+  const music = !any(instr, ['בלי מוזיקה', 'ללא מוזיקה']);
+  const topic = ((instr.match(/(?:על|בנושא)\s+(.+)/) || [])[1] || instr).split(/[,.]|\s(?:באורך|עם|אנכי|אופקי|ריבועי)\s/)[0].trim().slice(0, 90) || 'Majestic View';
+  const style = any(instr, ['מאויר', 'ציורי', 'איור', 'נוף']) ? 'illustration' : any(instr, ['קינטי', 'טיפוגרפיה', 'ריל']) ? 'kinetic' : null;
+  return { request: text, topic, secs, ratio, mood, voice, music, lines, style, lang: /[א-ת]/.test(text) ? 'he' : 'en' };
+}
+
+/* ===================== storyboard ===================== */
+const STYLES = ['title', 'aurora', 'kinetic', 'infographic', 'listicle', 'quote', 'lyrics', 'news', 'timeline', 'compare', 'countdown', 'illustration', 'process'];
+const BOARD_SYSTEM = `You are the director of Majestic View, a video studio. Write a complete storyboard as JSON:
+{"title": string, "mood": one of cinematic|epic|upbeat|calm|dramatic|electronic|playful, "scenes": [{"style": one of ${STYLES.join('|')}, "title": string, "subtitle": string, "narration": string, "values": number[], "labels": string[], "unit": string, "items": string[], "scene_kind": string}]}
+Rules: write all text in the requested language (Hebrew by default). Narration = what the voice says, 1–2 sentences per scene. infographic only with real numbers you are sure of; timeline items start with a year; process items are short steps; illustration needs scene_kind (sea, mountains, city, forest, desert, space, snow, field). Never invent facts. First scene = opening title, last = closing line. Return only JSON.`;
+function manualPrompt(r) { return BOARD_SYSTEM + '\n\nRequest: ' + JSON.stringify({ request: r.request, language: r.lang, total_seconds: r.secs, scene_count: Math.max(3, Math.round(r.secs / 5)) }); }
+function extractJson(t) { const m = t.match(/```(?:json)?\s*([\s\S]*?)```/); t = m ? m[1] : t; const i = t.indexOf('{'), j = t.lastIndexOf('}'); return JSON.parse(t.slice(i, j + 1)); }
+// Models often answer with near-miss keys (stat / bullets / steps / points); accept them instead of dropping content.
+function tolerant(x) {
+  const arr = v => Array.isArray(v) ? v : [];
+  let values = arr(x.values).map(v => typeof v === 'string' ? parseFloat(v.replace(/[^\d.-]/g, '')) : v).filter(v => typeof v === 'number' && isFinite(v)).slice(0, 8), unit = String(x.unit || ''), labels = arr(x.labels).map(String).slice(0, 8);
+  const stat = x.stat ?? x.value ?? x.number;
+  if (!values.length && stat != null) { const m = String(stat).match(/-?\d+(?:\.\d+)?/); if (m) { values = [+m[0]]; unit = unit || (String(stat).includes('%') ? '%' : ''); labels = labels.length ? labels : [String(x.title || '')]; } }
+  const items = [x.items, x.bullets, x.steps, x.points].map(arr).find(a => a.length) || [];
+  return { values, labels, items: items.map(v => typeof v === 'object' && v ? String(v.text || v.title || JSON.stringify(v)) : String(v)).slice(0, 6), unit };
+}
+function cleanBoard(b) {
+  const sc = (b.scenes || []).filter(x => x && typeof x === 'object').slice(0, 400).map(x => ({ ...x, style: STYLES.includes(x.style) ? x.style : 'aurora', title: String(x.title || ''), subtitle: String(x.subtitle || ''), narration: String(x.narration || ''),
+    ...tolerant(x) }));
+  if (!sc.length) throw new Error('לא נמצאו סצנות'); return { title: String(b.title || ''), mood: MOODS[b.mood] ? b.mood : null, scenes: sc };
+}
+function ruleBoard(r) {
+  const outline = r.lines.length ? [r.topic, ...r.lines] : [r.topic, 'מה זה ' + r.topic + '?', 'הרעיון המרכזי', 'דוגמה', 'מה חשוב לזכור', 'סיכום'];
+  const n = outline.length, body = r.style ? [r.style, 'aurora'] : ['aurora', 'kinetic', 'illustration', 'listicle'];
+  return { title: r.topic, mood: null, source: r.lines.length ? 'script' : 'outline', scenes: outline.map((l, i) => {
+    let st = i === 0 ? 'title' : i === n - 1 ? 'aurora' : body[(i - 1) % body.length];
+    const nums = (l.match(/\d[\d,]*(?:\.\d+)?/g) || []).map(x => +x.replace(/,/g, '')).filter(v => !(v >= 1500 && v <= 2099 && Number.isInteger(v)));
+    if (r.lines.length && i && i < n - 1 && nums.length >= 2) st = 'infographic';
+    return { style: st, title: l.length <= 90 ? l : l.slice(0, 88) + '…', subtitle: '', narration: l, values: st === 'infographic' ? nums.slice(0, 8) : [], labels: st === 'infographic' ? nums.map(String) : [], items: [], unit: /%/.test(l) ? '%' : '', scene_kind: '', number: String(i) };
+  }) };
+}
+
+/* ===================== drawing ===================== */
+const THEMES = { cinematic: ['#120a1e', '#2a1640', ['#7c4dff', '#00c8ff', '#ff40aa'], '#6ee7ff'], epic: ['#140c06', '#3a1c0c', ['#ff8a3d', '#ffcf5c', '#ff4060'], '#ffcf6b'],
+  upbeat: ['#1c0a2a', '#3a1450', ['#ff5ad0', '#8c5aff', '#5adcff'], '#ffa0e6'], calm: ['#04182a', '#06324a', ['#00a0ff', '#00ffc8', '#3c5aff'], '#5affdc'],
+  dramatic: ['#0a0a10', '#1c1c28', ['#7878a0', '#c03050', '#4646a0'], '#ff7a90'], electronic: ['#081c1a', '#0c3028', ['#3cffaa', '#00c8a0', '#b4ff78'], '#aaffd2'], playful: ['#2a1030', '#481a50', ['#ffb03c', '#ff5ab4', '#5ac8ff'], '#ffd060'] };
+const ease = x => 1 - Math.pow(1 - Math.min(1, Math.max(0, x)), 3), back = x => { x = Math.min(1, Math.max(0, x)) - 1; return 1 + x * x * (2.7 * x + 1.7); };
+const life = (t, d, delay = 0, enter = .55, leave = .4) => ease((t - delay) / enter) * (d > 1 ? 1 - ease((t - (d - leave)) / leave) : 1);
+function wrapLines(ctx, text, maxW) { const out = []; for (const para of String(text).split('\n')) { let line = ''; for (const w of para.split(/\s+/)) { const tt = line ? line + ' ' + w : w; if (line && ctx.measureText(tt).width > maxW) { out.push(line); line = w; } else line = tt; } out.push(line); } return out; }
+function text(ctx, s, x, y, size, opt = {}) {
+  ctx.save(); ctx.font = `${opt.weight || 800} ${Math.round(size)}px Rubik`; ctx.direction = /[֐-׿]/.test(s) ? 'rtl' : 'ltr'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+  ctx.globalAlpha = opt.alpha ?? 1; ctx.fillStyle = opt.color || '#fff'; if (opt.glow) { ctx.shadowColor = opt.color || '#fff'; ctx.shadowBlur = opt.glow; } else { ctx.shadowColor = 'rgba(0,0,0,.5)'; ctx.shadowBlur = size * .15; }
+  const lines = wrapLines(ctx, s, opt.maxW || 1e9), lh = size * 1.2; lines.forEach((l, i) => ctx.fillText(l, x, y + (i - (lines.length - 1) / 2) * lh)); ctx.restore(); return lines.length * lh;
+}
+function glass(ctx, x, y, w, h, r, a = .55) { ctx.save(); ctx.globalAlpha = a; ctx.fillStyle = 'rgba(12,14,30,1)'; ctx.beginPath(); ctx.roundRect(x, y, w, h, r); ctx.fill(); ctx.globalAlpha = a * .8; ctx.strokeStyle = 'rgba(255,255,255,.35)'; ctx.stroke(); ctx.restore(); }
+function background(ctx, W, H, t, th, seed) {
+  const g = ctx.createLinearGradient(0, 0, 0, H); g.addColorStop(0, th[0]); g.addColorStop(1, th[1]); ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
+  ctx.save(); ctx.globalCompositeOperation = 'screen';
+  th[2].forEach((c, i) => { const R = Math.min(W, H) * (.5 + .1 * i), x = W * (.3 + .4 * ((i * 37 + seed) % 7) / 7) + Math.sin(t * .35 + i * 2) * W * .12, y = H * (.25 + .25 * i) + Math.cos(t * .28 + i) * H * .08;
+    const rg = ctx.createRadialGradient(x, y, 0, x, y, R); rg.addColorStop(0, c + '88'); rg.addColorStop(1, c + '00'); ctx.fillStyle = rg; ctx.fillRect(0, 0, W, H); });
+  ctx.restore();
+  ctx.fillStyle = 'rgba(255,255,255,.55)'; for (let i = 0; i < 40; i++) { const x = ((i * 97 + seed * 13) % 100) / 100 * W + Math.sin(t * .3 + i) * 6, y = (((i * 57) % 100) / 100 - t * .015 * (1 + i % 3)) % 1; ctx.globalAlpha = .3 + .3 * Math.sin(t * 2 + i); ctx.beginPath(); ctx.arc(x, ((y + 1) % 1) * H, 1.2 + i % 3 * .6, 0, 7); ctx.fill(); }
+  ctx.globalAlpha = 1;
+}
+function landscape(ctx, W, H, t, kind, seed) {
+  const night = kind === 'space' || kind === 'night', sky = ctx.createLinearGradient(0, 0, 0, H);
+  sky.addColorStop(0, night ? '#060a20' : kind === 'desert' ? '#5aa0e0' : '#4a7fc8'); sky.addColorStop(1, night ? '#1e2450' : '#f5b48c'); ctx.fillStyle = sky; ctx.fillRect(0, 0, W, H);
+  const sx = W * .65 - t * 3, sy = H * (night ? .25 : .3), sr = Math.min(W, H) * .07;
+  const glow = ctx.createRadialGradient(sx, sy, 0, sx, sy, sr * 5); glow.addColorStop(0, night ? 'rgba(230,235,255,.5)' : 'rgba(255,220,160,.6)'); glow.addColorStop(1, 'rgba(255,200,150,0)'); ctx.fillStyle = glow; ctx.fillRect(0, 0, W, H);
+  ctx.fillStyle = night ? '#eef0ff' : '#ffe6b0'; ctx.beginPath(); ctx.arc(sx, sy, sr, 0, 7); ctx.fill();
+  if (night) { ctx.fillStyle = '#fff'; for (let i = 0; i < 80; i++) { ctx.globalAlpha = .4 + .5 * Math.sin(t * 2 + i); ctx.fillRect((i * 131 % 1000) / 1000 * W, (i * 71 % 600) / 1000 * H, 1.6, 1.6); } ctx.globalAlpha = 1; }
+  ctx.fillStyle = 'rgba(255,255,255,.35)'; for (let i = 0; i < 5; i++) { const x = ((i * .23 + t * .01) % 1.2 - .1) * W, y = H * (.12 + .06 * i); ctx.beginPath(); ctx.ellipse(x, y, W * .12, H * .025, 0, 0, 7); ctx.fill(); }
+  const pal = { sea: ['#6a87a8', '#2a6aa0', '#e0cfa0'], mountains: ['#8ca0bc', '#5a7090', '#30503c'], city: ['#6e7896', '#3c4664', '#222838'], forest: ['#6a9a82', '#32704e', '#1a4a2e'], desert: ['#e0b478', '#d09858', '#b47a46'], space: ['#3c3270', '#281e50', '#181434'], snow: ['#c8d6ea', '#e0eaf8', '#f4f8ff'], field: ['#8cb496', '#78b05a', '#5a963c'] }[kind] || ['#8ca0bc', '#5a7090', '#30503c'];
+  const layer = (base, amp, col, sp, f) => { ctx.fillStyle = col; ctx.beginPath(); ctx.moveTo(0, H); for (let x = 0; x <= W; x += 8) { const u = x / W + t * sp; ctx.lineTo(x, H * base + Math.sin(u * f * 6.283 + seed) * H * amp + Math.sin(u * f * 13.1 + seed * 2) * H * amp * .4); } ctx.lineTo(W, H); ctx.fill(); };
+  if (kind === 'city') { layer(.62, .03, pal[0], .005, 1.5); for (let k = 0; k < 2; k++) { ctx.fillStyle = pal[k + 1]; let x = -((t * W * .02 * (k + 1)) % 60); while (x < W) { const bw = W * (.05 + ((x * 7 + k) % 5) * .01), top = H * (.45 + k * .1 + ((x * 3) % 7) * .02); ctx.fillRect(x, top, bw, H); ctx.fillStyle = 'rgba(255,220,140,.8)'; for (let wy = top + 8; wy < H; wy += 14) for (let wx = x + 4; wx < x + bw - 5; wx += 10) if ((wx * wy) % 7 < 3) ctx.fillRect(wx, wy, 4, 6); ctx.fillStyle = pal[k + 1]; x += bw + 4; } } return; }
+  if (kind === 'sea') { layer(.55, .03, pal[0], .004, 1.2); ctx.fillStyle = pal[1]; ctx.fillRect(0, H * .62, W, H); ctx.strokeStyle = 'rgba(255,255,255,.3)'; for (let i = 0; i < 26; i++) { const y = H * .62 + (i / 26) ** 1.4 * H * .38, x = (i * 97 + t * 30 * (1 + i % 3)) % (W + 80) - 80; ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(x + 60 + i % 4 * 20, y); ctx.stroke(); } layer(.9, .012, pal[2], .02, 2); return; }
+  layer(.5, kind === 'mountains' ? .12 : .05, pal[0], .006, 1.6); layer(.66, kind === 'mountains' ? .08 : .04, pal[1], .012, 2.2); layer(.82, .03, pal[2], .025, 3);
+  if (['forest', 'mountains', 'snow', 'field'].includes(kind)) { ctx.fillStyle = 'rgba(10,30,20,.75)'; for (let i = 0; i < 18; i++) { const x = ((i / 18 - t * .025) % 1 + 1) % 1 * W, y = H * .84, s = H * (.04 + (i % 3) * .015); ctx.beginPath(); ctx.moveTo(x, y - s * 1.6); ctx.lineTo(x - s * .5, y); ctx.lineTo(x + s * .5, y); ctx.fill(); } }
+}
+function drawScene(ctx, W, H, sc, t, d, th, seed, words) {
+  const z = Math.min(W, H), acc = th[3], st = sc.style;
+  if (st === 'illustration') landscape(ctx, W, H, t, sc.scene_kind || ['sea', 'mountains', 'forest', 'field', 'city'][seed % 5], seed); else background(ctx, W, H, t, th, seed);
+  const a = life(t, d, .2), dy = (1 - ease((t - .2) / .7)) * z * .04;
+  if (st === 'title') {
+    for (let k = 0; k < 3; k++) { const r = z * (.16 + .1 * k) * ease((t - k * .1) / 1.1); ctx.strokeStyle = acc; ctx.globalAlpha = .7 * life(t, d, 0, .01) * (1 - k * .25); ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(W / 2, H * .45, r, 0, 7); ctx.stroke(); } ctx.globalAlpha = 1;
+    text(ctx, sc.title, W / 2, H * .45, z * .09 * (1.06 - .06 * ease(t / 1.3)), { alpha: a, glow: z * .02, maxW: W * .85, weight: 900 });
+    if (sc.subtitle) text(ctx, sc.subtitle, W / 2, H * .6, z * .038, { alpha: life(t, d, .7), weight: 400, maxW: W * .8 });
+  } else if (st === 'kinetic' || st === 'lyrics') {
+    const ws = (sc.narration || sc.title).split(/\s+/).filter(Boolean), per = Math.max(.25, (d - .6) / Math.max(1, ws.length)), grp = [];
+    for (let i = 0; i < ws.length; i++) { const g = Math.floor(i / 4); (grp[g] = grp[g] || []).push(i); }
+    const cur = Math.min(grp.length - 1, Math.floor(Math.max(0, t - .2) / per / 4)); const ids = grp[cur] || [];
+    ctx.font = `800 ${Math.round(z * .085)}px Rubik`; const rtl = /[֐-׿]/.test(sc.narration || sc.title), gap = z * .03;
+    const widths = ids.map(i => ctx.measureText(ws[i]).width), total = widths.reduce((s, w) => s + w, 0) + gap * (ids.length - 1), scale = Math.min(1, W * .9 / total);
+    let x = rtl ? (W + total * scale) / 2 : (W - total * scale) / 2;
+    ids.forEach((i, k) => { const t0 = .2 + i * per, kk = back((t - t0 + .08) / .35), wW = widths[k] * scale, cx = rtl ? x - wW / 2 : x + wW / 2;
+      text(ctx, ws[i], cx, H * .5 + (1 - kk) * z * .05, z * .085 * scale * (.6 + .4 * kk), { alpha: Math.min(1, Math.max(0, (t - t0 + .1) / .2)) * life(t, d, 0, .01), color: t >= t0 && t < t0 + per ? acc : '#fff', weight: 900 });
+      x = rtl ? x - wW - gap * scale : x + wW + gap * scale; });
+    if (st === 'lyrics') { ctx.strokeStyle = acc; ctx.globalAlpha = .5; for (let k = 0; k < 32; k++) { const an = k / 32 * 6.283 + t * .3, r0 = z * .3, r1 = r0 + z * (.03 + .05 * Math.abs(Math.sin(k * 1.7 + t * 5))); ctx.beginPath(); ctx.moveTo(W / 2 + Math.cos(an) * r0, H / 2 + Math.sin(an) * r0); ctx.lineTo(W / 2 + Math.cos(an) * r1, H / 2 + Math.sin(an) * r1); ctx.stroke(); } ctx.globalAlpha = 1; }
+  } else if (st === 'infographic' && sc.values.length) {
+    text(ctx, sc.title, W / 2, H * .12, z * .055, { alpha: a, maxW: W * .86 });
+    const vals = sc.values, mx = Math.max(...vals, 1e-9), rtl = /[֐-׿]/.test(sc.title + sc.labels.join(''));
+    if (vals.length === 1) { const v = vals[0] * ease((t - .3) / 1.4); text(ctx, (Math.abs(vals[0]) >= 10 || Number.isInteger(vals[0]) ? Math.round(v).toLocaleString() : v.toFixed(1)) + sc.unit, W / 2, H * .48, z * .18, { alpha: life(t, d, .2), color: acc, glow: z * .02, weight: 900 });
+      if (sc.labels[0] || sc.narration) text(ctx, sc.labels[0] || sc.narration, W / 2, H * .66, z * .04, { alpha: life(t, d, .6), weight: 500, maxW: W * .84 }); }
+    else { const n = vals.length, bw = W * .8 / n, floor = H * .8, top = H * .28;
+      vals.forEach((v, i) => { const k = ease((t - .3 - i * .12) / .9), bh = (floor - top) * Math.max(0, v) / mx * k, idx = rtl ? n - 1 - i : i, x = W * .1 + idx * bw + bw * .14;
+        ctx.fillStyle = acc; ctx.globalAlpha = .6 + .4 * k; ctx.beginPath(); ctx.roundRect(x, floor - bh, bw * .72, bh, 8); ctx.fill(); ctx.globalAlpha = 1;
+        if (k > .05) text(ctx, (Number.isInteger(v) || Math.abs(v) >= 10 ? Math.round(v * k) : (v * k).toFixed(1)) + sc.unit, x + bw * .36, floor - bh - z * .025, z * .03, { weight: 700 });
+        if (sc.labels[i]) text(ctx, sc.labels[i], x + bw * .36, floor + z * .03, z * .026, { weight: 500, alpha: life(t, d, .4 + i * .1), maxW: bw }); }); }
+  } else if (st === 'listicle') {
+    const k = back((t - .1) / .6), cx = W / 2, cy = H * .3, r = z * .12 * k; ctx.fillStyle = acc; ctx.beginPath(); ctx.arc(cx, cy, Math.max(0, r), 0, 7); ctx.fill();
+    text(ctx, sc.number || '•', cx, cy, z * .11, { color: '#101020', alpha: life(t, d, .2, .3), weight: 900 });
+    let y = H * .5 + dy; const hT = text(ctx, sc.title, W / 2, y, z * .062, { alpha: life(t, d, .3), maxW: W * .84 });
+    (sc.items || []).forEach((it, i) => text(ctx, '• ' + it, W / 2, y + hT / 2 + z * .05 * (i + 1), z * .04, { alpha: life(t, d, .6 + i * .18), weight: 500, maxW: W * .84 }));
+  } else if (st === 'quote') {
+    text(ctx, '”', W * .8, H * .25, z * .3, { color: acc, alpha: .8 * life(t, d, 0) });
+    const full = sc.narration || sc.title, n = Math.floor(full.length * Math.min(1, Math.max(0, (t - .3) / Math.max(.5, Math.min(d * .6, full.length * .045)))));
+    text(ctx, full.slice(0, n), W / 2, H * .5, z * .055, { weight: 600, maxW: W * .8 }); if (sc.subtitle) text(ctx, '— ' + sc.subtitle, W / 2, H * .75, z * .035, { color: acc, alpha: life(t, d, Math.min(2.5, d * .65)) });
+  } else if (st === 'process' || st === 'timeline') {
+    text(ctx, sc.title, W / 2, H * .14, z * .055, { alpha: a, maxW: W * .86 });
+    const items = sc.items.length ? sc.items : (sc.narration || '').split(/[,،]/).map(s => s.trim()).filter(Boolean).slice(0, 5), n = Math.max(1, items.length), rtl = /[֐-׿]/.test(sc.title + items.join('')), vert = H > W * 1.1, per = Math.max(.35, (d - 1.2) / n);
+    items.forEach((it, i) => { const f = (i + .5) / n, x = vert ? W / 2 : (rtl ? W * (.92 - .84 * f) : W * (.08 + .84 * f)), y = vert ? H * (.28 + .62 * f) : H * .55, k = back((t - .5 - i * per) / .5), al = Math.min(1, Math.max(0, (t - .45 - i * per) / .3));
+      if (i < n - 1) { const f2 = (i + 1.5) / n, x2 = vert ? W / 2 : (rtl ? W * (.92 - .84 * f2) : W * (.08 + .84 * f2)), y2 = vert ? H * (.28 + .62 * f2) : y, p = ease((t - .8 - i * per) / (per * .8)); if (p > 0) { ctx.strokeStyle = acc; ctx.lineWidth = 3; ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(x + (x2 - x) * p, y + (y2 - y) * p); ctx.stroke(); } }
+      if (al > 0) { ctx.globalAlpha = al; ctx.fillStyle = acc; ctx.beginPath(); ctx.arc(x, y, z * .045 * (.6 + .4 * k), 0, 7); ctx.fill(); ctx.globalAlpha = 1; text(ctx, st === 'process' ? String(i + 1) : '', x, y, z * .04, { color: '#101020', alpha: al, weight: 900 });
+        text(ctx, it, vert ? (rtl ? x - z * .08 - W * .18 : x + z * .08 + W * .18) : x, vert ? y : y + z * .09, z * .032, { alpha: al, weight: 600, maxW: vert ? W * .4 : W * .9 / n }); } });
+  } else if (st === 'countdown') {
+    const per = Math.max(.4, (d - .3) / 3), i = Math.min(2, Math.floor(t / per)), loc = (t - i * per) / per; ctx.strokeStyle = acc; ctx.lineWidth = z * .02; ctx.beginPath(); ctx.arc(W / 2, H / 2, z * .25, -1.57, -1.57 + 6.283 * (1 - loc)); ctx.stroke();
+    text(ctx, String(3 - i), W / 2, H / 2, z * .3 * (1.25 - .25 * back(loc * 2.5)), { glow: z * .02, alpha: Math.min(1, 1.4 - loc), weight: 900 }); if (sc.title) text(ctx, sc.title, W / 2, H * .86, z * .045, { alpha: life(t, d, .2) });
+  } else if (st === 'news') {
+    background(ctx, W, H, t, th, seed); const k = ease((t - .15) / .7), y = H * .7, bh = z * .12; ctx.fillStyle = 'rgba(255,255,255,.95)'; ctx.fillRect(W * .05, y, W * .9 * k, bh);
+    text(ctx, sc.title, W / 2, y + bh / 2, z * .045, { color: '#10121e', alpha: life(t, d, .4), maxW: W * .84, weight: 800 });
+  } else {   // aurora / compare / fallback: glass title card
+    const tt = sc.title || sc.narration; ctx.font = `800 ${Math.round(z * .065)}px Rubik`; const lines = wrapLines(ctx, tt, W * .8).length, ch = lines * z * .078 + z * (sc.subtitle ? .1 : .06);
+    if (st === 'illustration') glass(ctx, W * .07, H * .07 - dy, W * .86, ch, z * .03, .5 * a);
+    text(ctx, tt, W / 2, (st === 'illustration' ? H * .07 + ch / 2 - (sc.subtitle ? z * .03 : 0) : H * .45) + (st === 'illustration' ? -dy : dy), z * .065, { alpha: a, maxW: W * .8, glow: st === 'illustration' ? 0 : z * .012 });
+    if (sc.subtitle) text(ctx, sc.subtitle, W / 2, st === 'illustration' ? H * .07 + ch - z * .05 : H * .45 + lines * z * .05 + z * .06, z * .036, { alpha: life(t, d, .45), weight: 400, maxW: W * .8 });
+    if (st !== 'illustration') { ctx.fillStyle = acc; const lw = W * .18 * ease((t - .3) / .9) * life(t, d, 0, .01); ctx.fillRect(W / 2 - lw / 2, H * .45 - lines * z * .045 - z * .07, lw, 4); }
+  }
+  ctx.fillStyle = 'rgba(255,255,255,.15)'; ctx.fillRect(W * .05, H * .965, W * .9, 3); ctx.fillStyle = acc; ctx.fillRect(W * .95 - W * .9 * Math.min(1, t / d), H * .965, W * .9 * Math.min(1, t / d), 3);
+  text(ctx, 'MAJESTIC VIEW', W * .87, H * .035, z * .022, { color: acc, weight: 700, alpha: .9 });
+}
+
+/* ===================== audio ===================== */
+const MUSIC = { cinematic: [84, 50, [0, 3, 7], [[0, 5, 2, 6]], 'minor'], epic: [92, 48, [0, 3, 7], [[0, 5, 3, 4]], 'minor'], upbeat: [118, 55, [0, 4, 7], [[0, 4, 5, 3]], 'major'], calm: [72, 50, [0, 4, 7], [[0, 3, 5, 4]], 'major'],
+  dramatic: [96, 49, [0, 3, 7], [[0, 6, 5, 4]], 'minor'], electronic: [124, 45, [0, 3, 7], [[0, 5, 6, 4]], 'minor'], playful: [112, 53, [0, 4, 7], [[0, 3, 4, 0]], 'major'] };
+const SCALE = { major: [0, 2, 4, 5, 7, 9, 11], minor: [0, 2, 3, 5, 7, 8, 10] };
+const hz = m => 440 * Math.pow(2, (m - 69) / 12);
+function scheduleMusic(ac, out, mood, total) {
+  const [bpm, root, , progs, sc] = MUSIC[mood] || MUSIC.cinematic, beat = 60 / bpm, bar = beat * 4, prog = progs[0], scale = SCALE[sc], t0 = ac.currentTime + .1;
+  const noise = ac.createBuffer(1, ac.sampleRate * .3, ac.sampleRate), nd = noise.getChannelData(0); for (let i = 0; i < nd.length; i++) nd[i] = Math.random() * 2 - 1;
+  const lp = ac.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = mood === 'calm' ? 900 : 2200; lp.connect(out);
+  const bars = Math.ceil(total / bar) + 1, drums = !['calm'].includes(mood);
+  for (let b = 0; b < bars; b++) {
+    const deg = prog[b % prog.length], tb = t0 + b * bar, sect = b < 2 ? 'intro' : b >= bars - 2 ? 'outro' : (b % 12 >= 8 ? 'break' : 'main');
+    const chord = [0, 2, 4].map(k => root + 12 + scale[(deg + k) % 7] + 12 * Math.floor((deg + k) / 7));
+    chord.forEach(m => [-.004, .004].forEach(det => { const o = ac.createOscillator(), g = ac.createGain(); o.type = 'sawtooth'; o.frequency.value = hz(m) * (1 + det); g.gain.setValueAtTime(0, tb); g.gain.linearRampToValueAtTime(.022, tb + .4); g.gain.setValueAtTime(.022, tb + bar - .3); g.gain.linearRampToValueAtTime(0, tb + bar + .2); o.connect(g).connect(lp); o.start(tb); o.stop(tb + bar + .3); }));
+    if (sect !== 'intro') for (let s = 0; s < 4; s++) { const o = ac.createOscillator(), g = ac.createGain(), ts = tb + s * beat; o.type = 'triangle'; o.frequency.value = hz(chord[0] - 24); g.gain.setValueAtTime(.12, ts); g.gain.exponentialRampToValueAtTime(.001, ts + beat * .9); o.connect(g).connect(out); o.start(ts); o.stop(ts + beat); }
+    if (sect === 'main' || sect === 'break') for (let s = 0; s < 8; s++) { const o = ac.createOscillator(), g = ac.createGain(), ts = tb + s * beat / 2, m = chord[[0, 1, 2, 1][s % 4]] + 12; o.type = 'sine'; o.frequency.value = hz(m); g.gain.setValueAtTime(.05, ts); g.gain.exponentialRampToValueAtTime(.001, ts + .4); o.connect(g).connect(out); o.start(ts); o.stop(ts + .45); }
+    if (drums && sect === 'main') for (let s = 0; s < 4; s++) {
+      const ts = tb + s * beat, k = ac.createOscillator(), kg = ac.createGain(); k.frequency.setValueAtTime(140, ts); k.frequency.exponentialRampToValueAtTime(40, ts + .25); kg.gain.setValueAtTime(.5, ts); kg.gain.exponentialRampToValueAtTime(.001, ts + .3); k.connect(kg).connect(out); k.start(ts); k.stop(ts + .3);
+      for (const off of [beat / 2]) { const n = ac.createBufferSource(), hp = ac.createBiquadFilter(), hg = ac.createGain(); n.buffer = noise; hp.type = 'highpass'; hp.frequency.value = 7000; hg.gain.setValueAtTime(.06, ts + off); hg.gain.exponentialRampToValueAtTime(.001, ts + off + .05); n.connect(hp).connect(hg).connect(out); n.start(ts + off); n.stop(ts + off + .06); }
+      if (s % 2) { const n = ac.createBufferSource(), bp = ac.createBiquadFilter(), sg = ac.createGain(); n.buffer = noise; bp.type = 'bandpass'; bp.frequency.value = 2500; sg.gain.setValueAtTime(.18, ts); sg.gain.exponentialRampToValueAtTime(.001, ts + .18); n.connect(bp).connect(sg).connect(out); n.start(ts); n.stop(ts + .2); }
+    }
+  }
+  return { noise };
+}
+function whoosh(ac, out, at, noise) { const n = ac.createBufferSource(), bp = ac.createBiquadFilter(), g = ac.createGain(); n.buffer = noise; n.loop = true; bp.type = 'bandpass'; bp.frequency.setValueAtTime(400, at); bp.frequency.exponentialRampToValueAtTime(3000, at + .45); g.gain.setValueAtTime(0, at); g.gain.linearRampToValueAtTime(.25, at + .25); g.gain.linearRampToValueAtTime(0, at + .5); n.connect(bp).connect(g).connect(out); n.start(at); n.stop(at + .55); }
+function b64ToBuf(b64) { const bin = atob(b64), u = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) u[i] = bin.charCodeAt(i); return u.buffer; }
+
+/* ===================== production ===================== */
+let last = null, busy = false;
+function addMsg(who, html) { $('empty')?.remove(); const m = document.createElement('div'); m.className = 'msg ' + who; m.innerHTML = `<div class="bubble">${who === 'ai' ? '<div class="who">✨ הסוכן</div>' : ''}${html}</div>`; $('feed').appendChild(m); $('feed').scrollTop = 1e9; return m.firstChild; }
+function stageNote(b, text) { const d = document.createElement('div'); d.className = 'stage'; d.textContent = text; b.appendChild(d); return d; }
+function progress(b) { const bar = document.createElement('div'), st = document.createElement('div'); bar.className = 'bar'; bar.innerHTML = '<i></i>'; st.className = 'stage'; st.textContent = 'מתחיל…'; b.append(bar, st); const i = bar.firstChild;
+  const fn = (p, msg) => { i.style.width = Math.round(Math.min(1, Math.max(0, p)) * 100) + '%'; if (msg) st.textContent = msg; }; fn.done = () => { bar.remove(); st.remove(); }; return fn; }
+
+async function produce(r, board, bubble) {
+  const set = progress(bubble); busy = true;
+  try {
+    const mood = r.mood !== 'cinematic' ? r.mood : (board.mood || r.mood), th = THEMES[mood] || THEMES.cinematic;
+    const short = +$('res').value, [a, b] = r.ratio.split(':').map(Number), W = Math.round(short * a / Math.min(a, b) / 2) * 2, H = Math.round(short * b / Math.min(a, b) / 2) * 2;
+    const ac = new (window.AudioContext || window.webkitAudioContext)(); await ac.resume();
+    const dest = ac.createMediaStreamDestination(), master = ac.createGain(), musicBus = ac.createGain(); master.gain.value = .9; master.connect(dest); musicBus.gain.value = r.music ? .55 : 0; musicBus.connect(master);
+    const nat = native(), voiceOn = r.voice && nat && JSON.parse(nat.status() || '{}').tts;
+    const per = Math.max(2, r.secs / board.scenes.length); const scenes = board.scenes.map(s => ({ ...s, d: per }));
+    if (r.voice && !voiceOn) bubble.insertAdjacentHTML('beforeend', '<div class="warn">קריינות לא זמינה (אין מנוע הקראה במכשיר או בדפדפן הזה) — הסרטון יופק עם מוזיקה וכתובית.</div>');
+    if (voiceOn) for (let i = 0; i < scenes.length; i++) {
+      set(i / scenes.length * .3, `מכין קריינות ${i + 1}/${scenes.length}`);
+      if (!scenes[i].narration) continue;
+      try { const buf = await ac.decodeAudioData(b64ToBuf(await call('tts', scenes[i].narration, r.lang, 1.0))); scenes[i].audio = buf; scenes[i].d = Math.max(scenes[i].d, buf.duration + .5); } catch (e) { console.warn(e); }
+    }
+    const total = scenes.reduce((s, x) => s + x.d, 0);
+    const canvas = document.createElement('canvas'); canvas.width = W; canvas.height = H; canvas.className = 'live'; bubble.appendChild(canvas); const ctx = canvas.getContext('2d');
+    await document.fonts.load('800 40px Rubik').catch(() => { });
+    const stream = canvas.captureStream(30); dest.stream.getAudioTracks().forEach(tr => stream.addTrack(tr));
+    const mime = ['video/mp4;codecs=avc1', 'video/webm;codecs=vp9,opus', 'video/webm;codecs=vp8,opus', 'video/webm'].find(m => window.MediaRecorder && MediaRecorder.isTypeSupported(m));
+    if (!mime) throw new Error('הקלטת וידאו לא נתמכת במכשיר הזה');
+    const rec = new MediaRecorder(stream, { mimeType: mime, videoBitsPerSecond: short >= 720 ? 4e6 : 2.5e6 }), parts = []; rec.ondataavailable = e => e.data.size && parts.push(e.data);
+    const done = new Promise(res => rec.onstop = res);
+    const { noise } = scheduleMusic(ac, musicBus, mood, total);
+    const start = ac.currentTime + .15; let acc = 0;
+    scenes.forEach((s, i) => { s.t0 = acc; if (s.audio) { const src = ac.createBufferSource(); src.buffer = s.audio; src.connect(master); src.start(start + acc + .25);
+        musicBus.gain.setTargetAtTime(r.music ? .2 : 0, start + acc + .2, .1); musicBus.gain.setTargetAtTime(r.music ? .55 : 0, start + acc + .25 + s.audio.duration, .3); }
+      if (i > 0) whoosh(ac, master, start + acc - .25, noise); acc += s.d; });
+    rec.start(500);
+    await new Promise(res => { const tick = () => { const t = ac.currentTime - start; if (t >= total) return res();
+      let i = scenes.length - 1; while (i > 0 && scenes[i].t0 > t) i--; const s = scenes[i]; drawScene(ctx, W, H, s, Math.max(0, t - s.t0), s.d, th, 7 + i * 13);
+      set(.3 + .7 * Math.max(0, t) / total, `מרנדר ${Math.round(Math.max(0, t))}/${Math.round(total)} שניות`); requestAnimationFrame(tick); }; requestAnimationFrame(tick); });
+    rec.stop(); await done; ac.close(); canvas.remove();
+    const blob = new Blob(parts, { type: mime.split(';')[0] }), url = URL.createObjectURL(blob);
+    set.done();
+    bubble.insertAdjacentHTML('beforeend', `<video controls playsinline src="${url}"></video><div class="stage">${W}×${H} · ${Math.round(total)} שניות · ${(blob.size / 1e6).toFixed(1)}MB</div>
+      <div class="row"><button class="btn save">💾 שמור לטלפון</button></div><div class="stage">✏️ אפשר לתקן: "מוזיקה אפית", "בלי מוזיקה", "תקצר", "תעשה את זה 20 שניות", "סגנון מאויר", "אופקי"</div>`);
+    bubble.querySelector('.save').onclick = () => saveBlob(blob);
+    last = { r, board }; $('ctx').hidden = false; $('feed').scrollTop = 1e9; window.__lastVideo = blob;
+  } catch (e) { bubble.insertAdjacentHTML('beforeend', `<div class="warn">${esc(e.message)}</div>`); }
+  finally { busy = false; }
+}
+function saveBlob(blob) {
+  if (!N || !N.save) { const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = 'majestic-view.' + (blob.type.includes('mp4') ? 'mp4' : 'webm'); a.click(); return; }
+  if (blob.size > 100e6) return toast('קובץ גדול מדי לשמירה דרך האפליקציה');
+  const fr = new FileReader(); fr.onload = () => N.save(String(fr.result).split(',')[1], blob.type, 'majestic-view.' + (blob.type.includes('mp4') ? 'mp4' : 'webm')); fr.readAsDataURL(blob);
+}
+
+async function boardFor(r, bubble) {
+  if (r.lines.length) return { ...ruleBoard(r), source: 'script' };
+  const st = native() ? JSON.parse((native().status && native().status()) || '{}') : {};
+  let note;
+  try {
+    note = stageNote(bubble, 'המוח כותב סטוריבורד…');
+    const txt = await call('llm', BOARD_SYSTEM, JSON.stringify({ request: r.request, language: r.lang, total_seconds: r.secs, scene_count: Math.max(3, Math.round(r.secs / 5)) }));
+    note.remove(); return { ...cleanBoard(extractJson(txt)), source: 'ai' };
+  } catch (e) {
+    note?.remove();
+    bubble.insertAdjacentHTML('beforeend', `<div class="warn">${esc(e.message)}. הופק שלד כותרות — לתוכן מלא חברו מוח בלשונית "חיבורים", הוסיפו "תסריט:" או השתמשו בהעברה ידנית.</div>`);
+    return ruleBoard(r);
+  }
+}
+function editLocal(text) {
+  const { r, board } = last; const t = text; let changed = [];
+  const d = duration(t); if (d && any(t, ['תעשה', 'אורך', 'שיהיה'])) { r.secs = d; changed.push('אורך ' + d + ' שניות'); }
+  if (any(t, ['תקצר', 'קצר יותר'])) { r.secs = Math.max(6, r.secs * .7); changed.push('קיצרתי'); }
+  if (any(t, ['תאריך', 'ארוך יותר'])) { r.secs *= 1.4; changed.push('הארכתי'); }
+  if (any(t, ['בלי מוזיקה', 'ללא מוזיקה'])) { r.music = false; changed.push('בלי מוזיקה'); } else for (const [k, ws] of Object.entries(MOODS)) if (any(t, ws)) { r.mood = k; r.music = true; changed.push('מוזיקה ' + ws[0]); break; }
+  if (any(t, ['בלי קריינות'])) { r.voice = false; changed.push('בלי קריינות'); } else if (any(t, ['קריינות', 'עם קול'])) { r.voice = true; changed.push('עם קריינות'); }
+  if (any(t, ['אופקי'])) { r.ratio = '16:9'; changed.push('אופקי'); } if (any(t, ['אנכי'])) { r.ratio = '9:16'; changed.push('אנכי'); } if (any(t, ['ריבועי'])) { r.ratio = '1:1'; changed.push('ריבועי'); }
+  for (const [st, ws] of [['illustration', ['מאויר', 'ציורי', 'איור']], ['kinetic', ['קינטי', 'טיפוגרפיה']], ['aurora', ['נקי', 'מודרני']]]) if (any(t, ws)) { board.scenes.slice(1, -1).forEach(s => { if (!['infographic', 'process', 'timeline', 'listicle'].includes(s.style)) s.style = st; }); changed.push('סגנון ' + ws[0]); break; }
+  const m = t.match(/(?:כותרת|שם)[^:]*:\s*(.+)$/); if (m) { board.scenes[0].title = m[1].trim(); changed.push('כותרת חדשה'); }
+  return changed;
+}
+async function send(e) {
+  e && e.preventDefault(); const t = $('msg').value.trim(); if (!t) return; if (busy) return toast('רגע — הסרטון עוד בהפקה');
+  $('msg').value = ''; addMsg('me', esc(t));
+  if (/^(סרטון חדש|חדש)$/.test(t)) { last = null; $('ctx').hidden = true; return; }
+  const bubble = addMsg('ai', '');
+  if (last) {
+    let changed = editLocal(t);
+    if (!changed.length) {
+      let note; try { note = stageNote(bubble, 'המוח מעדכן את הסטוריבורד…');
+        const txt = await call('llm', BOARD_SYSTEM + '\nYou receive an existing storyboard and an edit instruction. Apply the edit and return the full updated storyboard JSON.', JSON.stringify({ instruction: t, storyboard: last.board }));
+        note.remove(); last.board = { ...cleanBoard(extractJson(txt)), source: 'ai' }; changed = ['עודכן ע״י המוח']; }
+      catch (er) { note?.remove(); bubble.innerHTML = '<div class="who">✨ הסוכן</div>לא הבנתי מה לשנות. נסו: "מוזיקה אפית", "תקצר", "תעשה את זה 20 שניות", "סגנון מאויר", "אופקי", או חברו מוח AI לתיקונים חופשיים.'; return; }
+    }
+    bubble.insertAdjacentHTML('beforeend', `<p>בוצע: ${esc(changed.join(', '))}. מפיק מחדש…</p>`); return produce(last.r, last.board, bubble);
+  }
+  const r = parseRequest(t);
+  bubble.insertAdjacentHTML('beforeend', `<div class="chips"><span class="chip">אורך ${Math.round(r.secs)} שנ׳</span><span class="chip">${r.ratio}</span><span class="chip">מוזיקה ${r.music ? r.mood : 'כבויה'}</span><span class="chip">${r.voice ? 'עם קריינות' : 'בלי קריינות'}</span></div>`);
+  if (r.secs > 300) bubble.insertAdjacentHTML('beforeend', '<div class="warn">סרטון ארוך מרונדר בזמן אמת בטלפון (הוא יימשך כאורך הסרטון). לסרטונים ארוכים מאוד עדיף האולפן במחשב.</div>');
+  const board = await boardFor(r, bubble);
+  bubble.insertAdjacentHTML('beforeend', `<div class="stage">🎞️ ${board.scenes.length} סצנות · ${board.source === 'ai' ? 'סטוריבורד מהמוח' : board.source === 'script' ? 'לפי התסריט שלכם' : 'שלד כותרות'}</div>`);
+  produce(r, board, bubble);
+}
+
+/* ===================== connections ===================== */
+function renderConn() {
+  const st = native() ? JSON.parse(native().status() || '{}') : {}; const s = st.siwc || {};
+  $('chatgptCard').innerHTML = `<h3>💬 ChatGPT במנוי שלכם <span class="badge ${s.signed_in && s.plan_enabled ? 'ok' : ''}">${s.signed_in ? (s.plan_enabled ? '✓ מחובר' : 'מחובר, בלי הרשאת מנוי') : s.pending ? 'ממתין לאישור…' : 'לא מחובר'}</span></h3>
+    <p class="sub">Sign in with ChatGPT הרשמי — נפתח הדפדפן, מאשרים, וחוזרים לאפליקציה (אל תסגרו אותה בזמן ההתחברות). בלי מפתח API; נספר במכסת המנוי. מעקב: ChatGPT ← Settings ← Usage.</p>
+    <div class="row"><button class="btn dark" id="gpt">${s.signed_in ? 'התחבר מחדש' : 'Continue with ChatGPT'}</button>${s.signed_in ? '<button class="btn sec" id="gptOut">התנתק</button>' : ''}</div>
+    ${s.signed_in && s.plan_enabled ? '<select class="f" id="gptModel"><option>טוען מודלים…</option></select>' : ''}${s.last && s.last.startsWith('error:') ? `<div class="warn">${esc(s.last.slice(6))}</div>` : ''}`;
+  $('gpt').onclick = () => call('siwcStart').then(() => toast('אשרו בדפדפן וחזרו לכאן')).catch(e => toast(e.message));
+  if ($('gptOut')) $('gptOut').onclick = () => call('siwcSignOut').then(v => { toast(v ? 'התנתקתם' : 'התנתקתם מקומית'); renderConn(); });
+  if ($('gptModel')) call('siwcModels').then(js => { const ms = JSON.parse(js); $('gptModel').innerHTML = ms.map(m => `<option value="${esc(m.slug)}" ${m.slug === s.model ? 'selected' : ''}>${esc(m.display_name)}</option>`).join('');
+    $('gptModel').onchange = () => { N.siwcSetModel($('gptModel').value); toast('ChatGPT הוא המוח'); }; if (!s.model && ms[0]) $('gptModel').onchange(); }).catch(e => { $('gptModel').innerHTML = `<option>${esc(e.message)}</option>`; });
+  $('brain').value = st.brain || 'auto'; $('brain').onchange = () => N && N.setBrain($('brain').value);
+  const sites = { claude: 'https://console.anthropic.com/settings/keys', openai: 'https://platform.openai.com/api-keys', gemini: 'https://aistudio.google.com/apikey', grok: 'https://console.x.ai/', openrouter: 'https://openrouter.ai/keys' };
+  $('apiCards').innerHTML = (st.apis || []).map(p => `<div class="card"><h3>${esc(p.name)} <span class="badge ${p.has_key ? 'ok' : ''}">${p.has_key ? '✓ מפתח שמור' : 'אין מפתח'}</span></h3>
+    <input class="f" type="password" placeholder="מפתח API" data-key="${p.id}" style="direction:ltr"><input class="f" placeholder="מודל" value="${esc(p.model)}" data-model="${p.id}" style="direction:ltr">
+    <div class="row"><button class="btn" data-save="${p.id}">שמור</button><button class="btn sec" data-site="${sites[p.id]}">קבלת מפתח ↗</button>${p.has_key ? `<button class="btn sec" data-del="${p.id}">מחק</button>` : ''}</div></div>`).join('') || '<p class="sub">חיבורי API זמינים באפליקציה.</p>';
+  document.querySelectorAll('[data-save]').forEach(b => b.onclick = () => { const id = b.dataset.save, k = document.querySelector(`[data-key="${id}"]`).value.trim(); if (k) N.setKey(id, k); N.setModel(id, document.querySelector(`[data-model="${id}"]`).value.trim()); toast('נשמר (מוצפן)'); renderConn(); });
+  document.querySelectorAll('[data-del]').forEach(b => b.onclick = () => { N.removeKey(b.dataset.del); renderConn(); });
+  document.querySelectorAll('[data-site]').forEach(b => b.onclick = () => N && N.openSite(b.dataset.site));
+}
+window.__mvResume = () => { if ($('v-conn').classList.contains('on')) renderConn(); };
+
+/* ===================== wiring ===================== */
+const EX = ['סרטון הסבר על מחזור המים, 30 שניות, עם קריינות', 'ריל אנרגטי על 5 טיפים לשינה טובה, 20 שניות', 'סרטון מאויר על טיול בהרים בשקיעה, 25 שניות', 'אינפוגרפיקה\nתסריט: מכירות השנה. מכירות לפי רבעון: 120, 180, 260, 410. תודה לצוות!'];
+$('examples').innerHTML = EX.map((x, i) => `<button type="button" data-i="${i}">${esc(x.split('\n')[0])}</button>`).join('');
+$('examples').querySelectorAll('button').forEach(b => b.onclick = () => { $('msg').value = EX[b.dataset.i]; $('msg').focus(); });
+$('composer').onsubmit = send;
+$('msg').addEventListener('input', () => { $('msg').style.height = 'auto'; $('msg').style.height = Math.min(140, $('msg').scrollHeight) + 'px'; });
+$('mic').onclick = () => call('voice', /[a-z]/i.test($('msg').value) ? 'en' : 'he').then(t => { $('msg').value = ($('msg').value ? $('msg').value + ' ' : '') + t; }).catch(e => toast(e.message));
+$('newv').onclick = e => { e.preventDefault(); last = null; $('ctx').hidden = true; };
+document.querySelectorAll('nav button').forEach(b => b.onclick = () => { document.querySelectorAll('nav button').forEach(x => x.classList.toggle('on', x === b)); document.querySelectorAll('.view').forEach(v => v.classList.toggle('on', v.id === 'v-' + b.dataset.v)); if (b.dataset.v === 'conn') renderConn(); });
+$('manCopy').onclick = () => { const q = $('manReq').value.trim(); if (!q) return toast('כתבו קודם מה הסרטון'); const p = manualPrompt(parseRequest(q)); N ? N.copy(p) : navigator.clipboard.writeText(p).then(() => toast('הועתק')); };
+$('openApps').innerHTML = [['ChatGPT', 'https://chatgpt.com/'], ['Claude', 'https://claude.ai/'], ['Gemini', 'https://gemini.google.com/'], ['Grok', 'https://grok.com/'], ['Perplexity', 'https://www.perplexity.ai/'], ['DeepSeek', 'https://chat.deepseek.com/']].map(([n, u]) => `<button class="btn sec" data-open="${u}">${n}</button>`).join('');
+$('openApps').querySelectorAll('[data-open]').forEach(b => b.onclick = () => N ? N.openSite(b.dataset.open) : window.open(b.dataset.open));
+$('manPaste').onclick = () => { const t = N && N.paste ? N.paste() : ''; if (t) $('manJson').value = t; else toast('הלוח ריק'); };
+$('manGo').onclick = () => { const q = $('manReq').value.trim(); let board; try { board = { ...cleanBoard(extractJson($('manJson').value)), source: 'manual' }; } catch (e) { return toast('JSON לא תקין: ' + e.message); }
+  document.querySelector('nav button[data-v=agent]').click(); const r = parseRequest(q || board.title || 'סרטון'); addMsg('me', esc(q || board.title) + '\n📋 סטוריבורד מצ\'אט חיצוני'); const b = addMsg('ai', `<div class="stage">🎞️ ${board.scenes.length} סצנות מהעברה ידנית</div>`); produce(r, board, b); };
+$('server').value = N && N.savedServer ? N.savedServer() : '';
+if (N && N.hasServerToken && N.hasServerToken()) $('serverTok').placeholder = 'אסימון שמור ✓ (השאירו ריק לשימוש בו)';
+$('connect').onclick = () => { const u = $('server').value.trim(); if (!/^https:\/\/[^\s/]+/i.test(u)) return toast('נדרשת כתובת HTTPS'); N ? N.connectServer(u, $('serverTok').value.trim()) : toast('זמין באפליקציה'); $('serverTok').value = ''; };
+$('testSrv').onclick = async () => {
+  const u = $('server').value.trim(), out = $('srvHealth'); if (!/^https:\/\/[^\s/]+/i.test(u)) return toast('נדרשת כתובת HTTPS');
+  out.textContent = '⏳ בודק…';
+  try {
+    const h = JSON.parse(await call('testServer', u, $('serverTok').value.trim()));
+    const bad = Object.entries(h.checks || {}).filter(([, v]) => !v).map(([k]) => (h.labels || {})[k] || k);
+    out.innerHTML = `✅ המנוע מחובר (גרסה ${esc(h.version)})<br>${h.render_ready ? '🎬 רינדור מוכן' : '⚠️ רינדור לא מוכן: ' + esc((h.missing_required || []).join(', '))} · ${h.browser_ready ? '🌐 דפדפן אוטונומי מוכן' : '🌐 דפדפן אוטונומי לא מותקן'} · ${h.narration_ready ? '🎙️ קריינות טבעית' : '🎙️ קריינות בסיסית'}` + (bad.length ? `<br><small>חסרים (אופציונלי): ${esc(bad.join(' · '))}</small>` : '');
+  } catch (e) { out.textContent = '❌ ' + e.message; }
+};
+
+const PROVIDERS = [
+  ['💬 מוח וצ\'אט', [['ChatGPT', '🟢', 'https://chatgpt.com/'], ['Claude', '🟠', 'https://claude.ai/'], ['Gemini', '🔷', 'https://gemini.google.com/'], ['Grok', '⚫', 'https://grok.com/'], ['DeepSeek', '🐋', 'https://chat.deepseek.com/'], ['Qwen', '🟣', 'https://chat.qwen.ai/'], ['MiniMax Chat', '🔶', 'https://chat.minimax.io/'], ['Perplexity', '🔎', 'https://www.perplexity.ai/'], ['Copilot', '🪁', 'https://copilot.microsoft.com/'], ['GitHub Copilot', '🐙', 'https://github.com/copilot'], ['Meta AI', '🔵', 'https://www.meta.ai/'], ['Abacus AI', '🧮', 'https://chatllm.abacus.ai/'], ['EaseMate', '✳️', 'https://www.easemate.ai/']]],
+  ['🎬 וידאו', [['Flow / Veo', '🎥', 'https://labs.google/fx/tools/flow'], ['Kling', '🎞️', 'https://klingai.com/'], ['Runway', '🛫', 'https://app.runwayml.com/'], ['MiniMax Hailuo', '🌊', 'https://hailuoai.video/'], ['Sora', '🌀', 'https://sora.com/']]],
+  ['🖼️ תמונות', [['Midjourney', '⛵', 'https://www.midjourney.com/']]],
+  ['🎵 מוזיקה וקול', [['Suno', '🎵', 'https://suno.com/create'], ['ElevenLabs', '🎙️', 'https://elevenlabs.io/app'], ['Cartesia', '🔊', 'https://play.cartesia.ai/']]],
+];
+$('provGrid').innerHTML = PROVIDERS.map(([g, list]) => `<div class="pgh">${g}</div><div class="pgrid">${list.map(([n, ic, u]) => `<button class="pv" data-open="${u}"><i>${ic}</i>${esc(n)}<small>${esc(new URL(u).hostname.replace(/^www\./, ''))}</small></button>`).join('')}</div>`).join('');
+$('provGrid').querySelectorAll('[data-open]').forEach(b => b.onclick = () => { N ? N.openSite(b.dataset.open) : window.open(b.dataset.open, '_blank', 'noopener'); toast('נפתח בדפדפן: ' + b.textContent.trim().split('\n')[0]); });
+$('free').onclick = () => N ? N.openFreeRender() : (location.href = 'free.html');
+</script>
+</body>
+</html>

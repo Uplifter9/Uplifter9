@@ -32,9 +32,9 @@ class V41Fixes(unittest.TestCase):
         self.assertIn('window.MajesticExport', web)
         java = (ROOT / 'android/app/src/main/java/com/majesticview/studio/MainActivity.java').read_text(encoding='utf-8')
         # Bridge only acts on the bundled local page, uses SAF, and is removed before loading a remote server.
-        self.assertIn('if(!localPage', java)
+        self.assertRegex(java, r'if\s*\(!localPage')
         self.assertIn('ACTION_CREATE_DOCUMENT', java)
-        self.assertRegex(java, r'removeJavascriptInterface\("MajesticExport"\);approved=u')
+        self.assertRegex(java, r'removeJavascriptInterface\("MajesticExport"\);\s*approved\s*=\s*u')
 
 
 if __name__ == '__main__':

@@ -186,7 +186,8 @@ def parse(text, overrides=None):
          'music_file': o.get('music_file'), 'resolution': quality, 'theme': theme,
          'generated_percent': int(o.get('generated_percent', 40 if mode == 'hybrid' else 100 if mode == 'generative' else 0)),
          'max_generations': int(o.get('max_generations', 12 if mode == 'hybrid' else 60)), 'script': script, 'images': o.get('images', []),
-         'fps': int(o.get('fps', 30 if quality <= 1080 else 24)), 'authorized': o.get('authorized') is True, 'use_llm': o.get('use_llm', True)}
+         'fps': int(o.get('fps', 30 if quality <= 1080 else 24)),
+         'watermark': o.get('watermark') is True or bool(tm_find(text, ['סימן מים', 'וואטרמרק', 'watermark'])) and not re.search(r'(בלי|ללא|without|no)\s+(סימן מים|וואטרמרק|watermark)', text, re.I), 'authorized': o.get('authorized') is True, 'use_llm': o.get('use_llm', True)}
     notes.append('קריינות: ' + {'none': 'ללא', 'auto': 'אוטומטי לפי סוג הסרטון', 'local': 'קול מקומי (eSpeak)', 'edge': 'קול טבעי חינמי' + (' (גבר)' if gender == 'male' else ''),
                                 'elevenlabs': 'ElevenLabs', 'cartesia': 'Cartesia'}[voice])
     shown = mood or pick_mood(text, fmt)
@@ -209,6 +210,15 @@ def content_style(line):
     if re.search(r'\s[—–]\s*[^—–]{2,40}$', line) or re.match(r'^\s*[״"“]', line): return 'quote'
     if re.search(r'(→|->|ואז|אחר כך|לאחר מכן)', line) and len(re.split(r'→|->|,', line)) >= 3: return 'process'
     return None
+
+def _is_video(path):
+    try:
+        from .core import probe
+        info = probe(path); fmt = info.get('format', {}).get('format_name', '')
+        return float(info['format'].get('duration') or 0) > 0.5 and not re.search(r'image2|_pipe|gif', fmt)
+    except Exception:
+        return False
+
 
 def _scene_from_line(style, line, i, s, img):
     sc = {'style': style, 'narration': line, 'theme': s['theme']}
@@ -319,6 +329,8 @@ def build(s, config=None, use_llm=False, log=None, board_override=None):
             sc = _scene_from_line(style, line, i, s, img)
             if numbered and sc['style'] == 'listicle': sc['number'] = str(i)
             scenes.append(sc)
+    for sc in scenes:   # uploaded or imported video (e.g. web-video import) becomes a real clip, not a still
+        if sc.get('image') and _is_video(sc['image']): sc['clip'] = sc.pop('image')
     for i, sc in enumerate(scenes):
         sc.update(id=f's{i + 1:04d}', duration_seconds=round(dur, 2), seed=42 + i)
         on_screen = (sc.get('title') or '') + ' ' + (sc.get('subtitle') or '')
@@ -352,7 +364,7 @@ def build(s, config=None, use_llm=False, log=None, board_override=None):
         voice = 'none'; warnings.append('הקריינות כובתה: אין תוכן לקריינות (רק שלד כותרות). הדביקו תסריט או חברו מודל AI, ואז "תוסיף קריינות".')
     mood = s['mood'] if s.get('mood') else (mood_llm if mood_llm in MOODS else pick_mood(s['request'], s['format']))
     project = {'title': title, 'brand': 'MAJESTIC VIEW', 'language': s['language'], 'ratio': s['ratio'], 'resolution': s['resolution'], 'fps': s['fps'], 'theme': s['theme'],
-               'voice': {'provider': voice, 'language': s['language'], 'route': 'api', 'gender': s.get('voice_gender', 'female')}, 'captions': voice != 'none', 'procedural_music': False,
+               'voice': {'provider': voice, 'language': s['language'], 'route': 'api', 'gender': s.get('voice_gender', 'female')}, 'captions': voice != 'none', 'procedural_music': False, 'watermark': bool(s.get('watermark')),
                'audio': {'music': s['music'], 'sfx': s['sfx'], 'mood': mood, 'music_file': s.get('music_file')}, 'scenes': scenes,
                'meta': {'format': s['format'], 'mode': s['mode'], 'agent': 'prompt_agent_v7', 'script_source': source, 'request': s['request'][:4000], 'text_source': wiki_src}}
     routes_info = None

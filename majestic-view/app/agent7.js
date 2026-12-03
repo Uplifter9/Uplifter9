@@ -75,6 +75,7 @@ async function send(ev) {
     if ($('length').value.trim()) o.seconds = $('length').value.trim();
     if (S.mode !== 'code') { o.video_provider = $('provider').value; o.authorized = $('authorized').checked; }
     if (S.musicId) o.music_id = S.musicId;
+    if ($('watermark').checked) o.watermark = true;
     const j = await api('/api/agent/chat', { message: text, overrides: o, audio_id: S.musicId || undefined });
     if (j.kind === 'blocked') {
       bubble.innerHTML = `<div class="who">✨ הסוכן</div>${notesHtml(j.notes)}${boardHtml(j.plan)}${warnHtml(j.plan)}<div class="dl"><a href="#" onclick="showView('connections');return false">פתחו חיבורים</a></div>`;
@@ -139,7 +140,7 @@ async function loadConn() {
       toast(b.dataset.act === 'test' ? (r.ok ? '✓ החיבור עובד' : 'החיבור נכשל: ' + (r.error || '')) : 'המודל הופעל'); loadConn();
     } catch (e) { toast(e.message); }
   }));
-  renderSvc(document.querySelector('#filters .on').dataset.k); renderSiwc(); renderCli();
+  renderSvc(document.querySelector('#filters .on').dataset.k); renderSiwc(); renderCli(); renderHealth();
   $('provider').innerHTML = c.services.filter(s => s.kind === 'video' || s.kind === 'image').map(s => `<option value="${s.id}" ${c.video_provider === s.id ? 'selected' : ''}>${esc(s.name)}${Object.values(s.routes).some(Boolean) ? ' ✓' : ''}</option>`).join('');
 }
 function renderSvc(kind) {
@@ -175,6 +176,33 @@ function mcpDialog(id) {
 
 /* ---------- ChatGPT plan (Sign in with ChatGPT) ---------- */
 let siwcPoll = null;
+async function renderHealth() {
+  let h; try { h = await api('/api/engine/health'); } catch (e) { $('healthCard').innerHTML = `<div class="warn block">${esc(e.message)}</div>`; return; }
+  const req = ['ffmpeg', 'ffprobe', 'pillow'];
+  $('healthCard').innerHTML = `<div class="badges">${Object.entries(h.checks).map(([k, v]) => `<span class="badge ${v ? 'ok' : (req.includes(k) ? 'bad' : '')}" title="${req.includes(k) ? 'חובה' : 'אופציונלי'}">${v ? '✓' : (req.includes(k) ? '✗' : '○')} ${esc(h.labels[k] || k)}</span>`).join('')}</div>
+    <p class="sub">${h.render_ready ? '🎬 רינדור מוכן' : '⚠️ חסר לרינדור: ' + esc(h.missing_required.join(', '))} · ${h.browser_ready ? '🌐 דפדפן אוטונומי מוכן' : '🌐 דפדפן אוטונומי: <code>pip install playwright && playwright install chromium</code>'} · ${h.narration_ready ? '🎙️ קריינות טבעית מוכנה' : '🎙️ לקריינות טבעית: <code>pip install edge-tts</code>'}</p>`;
+  $('remoteState').innerHTML = h.remote.enabled ? '✅ הצימוד הפרטי פעיל במנוע הזה' + (h.remote.paired_request ? ' (אתם מחוברים עכשיו מרחוק)' : '') : '○ הצימוד כבוי. הפעילו אותו עם הפקודה בשלב 2.';
+}
+async function wvInspect() {
+  const url = $('wvUrl').value.trim(); if (!url) return toast('הדביקו קישור לסרטון'); $('wvInfo').textContent = '⏳ בודק…'; $('wvDownload').disabled = true;
+  try {
+    const r = await api('/api/web-video/inspect', { url }); S.wv = r;
+    $('wvInfo').innerHTML = `${r.metadata_verified ? '✅' : 'ℹ️'} <b>${esc(r.title || r.provider)}</b>${r.author ? ' · ' + esc(r.author) : ''}<br><small dir="ltr">${esc(r.url)}</small><br>${esc(r.detail || '')}${r.download_available ? '' : '<br>⚠️ להורדה התקינו במחשב: <code>pip install -U yt-dlp</code>'}`;
+    $('wvDownload').disabled = !r.download_available;
+  } catch (e) { $('wvInfo').innerHTML = `<div class="warn block">${esc(e.message)}</div>`; }
+}
+async function wvDownload() {
+  if (!S.wv) return; if (!$('wvRights').checked) return toast('סמנו קודם את אישור הזכויות');
+  $('wvDownload').disabled = true; $('wvInfo').textContent = '⏳ מוריד וממיר…';
+  try {
+    const j = await api('/api/web-video/download', { url: S.wv.url, authorized: true });
+    const poll = setInterval(async () => {
+      let st; try { st = await api('/api/jobs/' + j.id); } catch { return; }
+      if (st.state === 'done') { clearInterval(poll); S.images.push({ id: st.upload_id, name: '🎞️ ' + (S.wv.title || S.wv.provider) }); renderAtt(); $('wvInfo').innerHTML = `✅ הקטע מוכן ומצורף לבקשה הבאה. <a href="/files/${j.id}/agent.mp4" target="_blank">צפייה</a>`; toast('הקטע צורף — כתבו בצ\'אט מה לעשות איתו'); }
+      if (st.state === 'error') { clearInterval(poll); $('wvInfo').innerHTML = `<div class="warn block">${esc(st.error)}</div>`; $('wvDownload').disabled = false; }
+    }, 1500);
+  } catch (e) { $('wvInfo').innerHTML = `<div class="warn block">${esc(e.message)}</div>`; $('wvDownload').disabled = false; }
+}
 async function renderSiwc() {
   let st; try { st = await api('/api/siwc/status'); } catch (e) { return; }
   const c = $('siwcCard');
@@ -266,6 +294,7 @@ document.addEventListener('DOMContentLoaded', async () => {
   document.querySelectorAll('.tab[data-view]').forEach(t => t.onclick = () => showView(t.dataset.view));
   $('filters').querySelectorAll('button').forEach(b => b.onclick = () => { $('filters').querySelectorAll('button').forEach(x => x.classList.toggle('on', x === b)); renderSvc(b.dataset.k); });
   $('manCopy').onclick = manualCopy; $('manImport').onclick = manualImport;
+  $('wvInspect').onclick = wvInspect; $('wvDownload').onclick = wvDownload; $('wvUrl').oninput = () => { $('wvDownload').disabled = true; S.wv = null; };
   loadConn();
   try { const c = await api('/api/connections'); S.route = c.default_route || 'auto'; $('routeSeg').querySelectorAll('button').forEach(b => b.classList.toggle('on', b.dataset.v === S.route)); } catch { }
   if ('serviceWorker' in navigator) navigator.serviceWorker.register('/sw.js').catch(() => { });

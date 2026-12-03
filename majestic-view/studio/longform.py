@@ -77,6 +77,19 @@ def _parse_srt(text):
         if len(lines) >= 3 and '-->' in lines[1]:
             a, b = [x.strip() for x in lines[1].split('-->')]; yield sec(a), sec(b), '\n'.join(lines[2:])
 
+def _watermark(path):
+    """סימן מים עדין בפינה (כבוי כברירת מחדל). קידוד וידאו מחדש, האודיו והפרקים נשמרים."""
+    font = str(ROOT / 'studio/fonts/Rubik-Variable.ttf').replace('\\', '/').replace(':', '\\:')
+    tmp = path.with_name('final_wm.mp4')
+    vf = (f"drawtext=fontfile='{font}':text='MAJESTIC VIEW':fontsize=max(12\\,min(w\\,h)*0.028):fontcolor=white@0.78:"
+          "shadowcolor=black@0.9:shadowx=1:shadowy=1:x=w-tw-min(w\\,h)*0.035:y=min(w\\,h)*0.035")
+    try:
+        ff('-i', path, '-map', '0', '-vf', vf, '-c:v', 'libx264', '-preset', 'fast', '-crf', '19', '-pix_fmt', 'yuv420p', '-c:a', 'copy', '-map_chapters', '0', '-movflags', '+faststart', tmp)
+        tmp.replace(path)
+    except Exception:
+        tmp.unlink(missing_ok=True); raise
+
+
 def _finish_audio(project, out, timeline, progress):
     a = project.get('audio') or {}
     if not (a.get('music') or a.get('sfx')): return None
@@ -125,6 +138,7 @@ def render_project(project, out, allow_paid=False, workers=None, progress=None):
     try:
         ff('-i', out / 'final.mp4', '-i', out / 'chapters.ffmeta', '-map_metadata', '1', '-map_chapters', '1', '-c', 'copy', '-movflags', '+faststart', tmp); tmp.replace(out / 'final.mp4')
     except Exception: tmp.unlink(missing_ok=True)
+    if project.get('watermark') is True: _watermark(out / 'final.mp4')
     info = probe(out / 'final.mp4'); vs = next(x for x in info['streams'] if x['codec_type'] == 'video'); actual = float(info['format']['duration'])
     qa = {'width': vs['width'], 'height': vs['height'], 'audio': any(x['codec_type'] == 'audio' for x in info['streams']), 'actual_seconds': actual, 'planned_seconds': offset, 'duration_ok': abs(actual - offset) < 1.0}
     rep = {'version': '6.0.0', 'chapters': len(results), 'chapter_marks': marks, 'timeline': timeline, 'qa': qa, 'output': 'final.mp4', 'captions': 'captions.srt', 'sha256': digest(out / 'final.mp4')}
