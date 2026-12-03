@@ -116,7 +116,7 @@ class PhoneUI(unittest.TestCase):
     def test_central_window_and_feed(self):
         for k in ('id="work"', 'id="acts"', 'const WORK =', 'const ACT =', 'WORK.live(', 'WORK.result(', "'/api/live/task'", "'/api/live/accounts'", "'/api/live/control'", "'/api/live/upload'", 'id="lvFull"'):
             self.assertIn(k, HTML)
-        self.assertIn('live/(open|input|state|ticket|control|accounts|upload|task|tasks)', JAVA)
+        self.assertIn('live/(open|input|state|ticket|control|accounts|upload|task|tasks', JAVA)
 
     def test_hebrew_intent_regex(self):
         js = HTML[HTML.index('const HEB_NAMES'):HTML.index('async function send(e)')]

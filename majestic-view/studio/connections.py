@@ -70,6 +70,18 @@ def set_secret(service, value):
         data = _read(SECRETS); data[s['env']] = value; _write(SECRETS, data, private=True)
     os.environ[s['env']] = value
 
+def set_env_secret(env, value):
+    """Store a secret under its env-var name (used by browser backends). Validation is done by the caller."""
+    if not re.fullmatch(r'[A-Z][A-Z0-9_]{2,60}', env or '') or not value: raise ValueError('מפתח לא תקין')
+    with _lock:
+        data = _read(SECRETS); data[env] = value; _write(SECRETS, data, private=True)
+    os.environ[env] = value
+
+def remove_env_secret(env):
+    with _lock:
+        data = _read(SECRETS); data.pop(env, None); _write(SECRETS, data, private=True)
+    os.environ.pop(env, None)
+
 def remove_secret(service):
     s = SERVICES.get(service)
     if not s or not s.get('env'): return

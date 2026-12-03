@@ -45,7 +45,7 @@ public class MainActivity extends Activity {
     static final int PICK = 12, MIC = 13, SAVE = 14, VOICE = 15;
     static final int MAX_EXPORT_B64 = 140_000_000;
     volatile boolean localPage; byte[] pendingExport; String voiceCb;
-    SecureStore store; SiwcCore siwc; TextToSpeech tts; volatile boolean ttsReady;
+    SecureStore store; SiwcCore siwc; HostedDirect hosted; WebView inApp; android.widget.LinearLayout inAppBox; android.widget.TextView inAppUrl; TextToSpeech tts; volatile boolean ttsReady;
     final Map<String, String> ttsCallbacks = new HashMap<>();
     static final java.util.List<String> SITES = Arrays.asList("signup.cloud.oracle.com", "cloud.oracle.com", "suno.com", "www.meta.ai", "labs.google", "klingai.com", "grok.com", "app.runwayml.com", "hailuoai.video",
         "www.midjourney.com", "sora.com", "elevenlabs.io", "play.cartesia.ai", "www.pexels.com", "chatgpt.com", "claude.ai", "gemini.google.com", "aistudio.google.com",
@@ -201,7 +201,7 @@ public class MainActivity extends Activity {
         @JavascriptInterface public void engineCall(String cb, String method, String path, String body) {
             if (!allowed()) return;
             async(cb, () -> {
-                if (path == null || !path.matches("/api/(live/(open|input|state|ticket|control|accounts|upload|task|tasks)|engine/health|providers)")) throw new Exception("נתיב לא מורשה");
+                if (path == null || !path.matches("/api/(live/(open|input|state|ticket|control|accounts|upload|task|tasks|backends|backend|native)|engine/health|providers)")) throw new Exception("נתיב לא מורשה");
                 Uri u = safeServer(store.get("server")); String tok = store.get("server_token");
                 if (u == null || tok == null) throw new Exception("לא חובר מנוע — לשונית עוד ← חיבור מנוע");
                 java.net.HttpURLConnection c = (java.net.HttpURLConnection) new java.net.URL(u.buildUpon().path(path).build().toString()).openConnection();
@@ -218,6 +218,23 @@ public class MainActivity extends Activity {
                 if (code >= 400) { String m = txt; try { m = new JSONObject(txt).optString("error", txt); } catch (Exception ignored) {} throw new Exception(m.length() > 300 ? m.substring(0, 300) : m); }
                 return txt;
             });
+        }
+        // ---- browsers without an engine: the phone's own WebView, Chrome Custom Tab, or a hosted cloud browser ----
+        @JavascriptInterface public void inApp(String url) { if (!allowed()) return; final Uri u = publicHttps(url); if (u != null) runOnUiThread(() -> showInApp(u)); }
+        @JavascriptInterface public void customTab(String url) { if (!allowed()) return; final Uri u = publicHttps(url); if (u != null) runOnUiThread(() -> openCustomTab(u)); }
+        @JavascriptInterface public String hostedStatus() { if (!allowed()) return "{}"; try { return hosted.status().toString(); } catch (Exception e) { return "{}"; } }
+        @JavascriptInterface public void hostedKey(String id, String key, String project) {
+            if (!allowed() || !HostedDirect.known(id) || key == null) return; key = key.trim();
+            if (key.isEmpty() || key.length() > 500 || !key.matches("[\\x21-\\x7e]+")) return;
+            if (project != null && !project.trim().matches("[A-Za-z0-9-]{0,80}")) return;
+            hosted.setKey(id, key, project == null ? null : project.trim());
+        }
+        @JavascriptInterface public void hostedRemoveKey(String id) { if (allowed() && HostedDirect.known(id)) hosted.removeKey(id); }
+        @JavascriptInterface public void hostedStart(String cb, String id) { if (allowed()) async(cb, () -> hosted.start(id).toString()); }
+        @JavascriptInterface public void hostedStop(String cb) { if (allowed()) async(cb, () -> hosted.stop().toString()); }
+        @JavascriptInterface public void hostedNav(String cb, String url) {
+            if (!allowed()) return; final Uri u = publicHttps(url);
+            async(cb, () -> { if (u == null) throw new Exception("רק כתובת https ציבורית"); return hosted.navigate(u.toString()).toString(); });
         }
         @JavascriptInterface public boolean hasServerToken() { return allowed() && store.get("server_token") != null; }
         @JavascriptInterface public String savedServer() { return allowed() && store.get("server") != null ? store.get("server") : ""; }
@@ -248,6 +265,59 @@ public class MainActivity extends Activity {
         return pkgs.isEmpty() ? null : pkgs.get(0);
     }
 
+    static Uri publicHttps(String url) {
+        if (url == null) return null; Uri u = Uri.parse(url.trim()); String h = u.getHost();
+        if (!"https".equalsIgnoreCase(u.getScheme()) || h == null || h.isEmpty() || u.getUserInfo() != null || url.length() > 2048) return null;
+        h = h.toLowerCase(java.util.Locale.ROOT);
+        if (h.equals("localhost") || h.endsWith(".local") || h.endsWith(".internal") || h.matches("[0-9.]+|\\[.*\\]")) return null;
+        return u;
+    }
+
+    /** Chrome Custom Tab without the androidx library: the documented session extra on a VIEW intent. Google accepts sign-in here. */
+    void openCustomTab(Uri u) {
+        Intent i = new Intent(Intent.ACTION_VIEW, u).addCategory(Intent.CATEGORY_BROWSABLE);
+        Bundle extras = new Bundle(); extras.putBinder("android.support.customtabs.extra.SESSION", null); i.putExtras(extras);
+        i.putExtra("android.support.customtabs.extra.TOOLBAR_COLOR", Color.rgb(8, 8, 26));
+        String pkg = browserPackage(); if (pkg != null) i.setPackage(pkg);
+        try { startActivity(i); } catch (Exception e) { i.setPackage(null); startActivity(i); }
+    }
+
+    /** The phone's own in-app browser (no engine): a separate WebView with no bridge, kept inside the app. Links that
+     *  would jump to another app (intent:, market:, app links) stay here: intent: uses its https fallback, others are ignored. */
+    void showInApp(Uri u) {
+        if (inAppBox == null) {
+            inAppBox = new android.widget.LinearLayout(this); inAppBox.setOrientation(android.widget.LinearLayout.VERTICAL); inAppBox.setBackgroundColor(Color.rgb(8, 8, 26));
+            android.widget.LinearLayout bar = new android.widget.LinearLayout(this); bar.setGravity(android.view.Gravity.CENTER_VERTICAL); bar.setPadding(8, 8, 8, 8);
+            android.widget.Button close = new android.widget.Button(this); close.setText("✕ חזרה לאפליקציה"); close.setAllCaps(false);
+            close.setOnClickListener(v -> hideInApp());
+            inAppUrl = new android.widget.TextView(this); inAppUrl.setTextColor(Color.LTGRAY); inAppUrl.setSingleLine(true); inAppUrl.setTextSize(12); inAppUrl.setPadding(12, 0, 12, 0);
+            android.widget.Button tab = new android.widget.Button(this); tab.setText("Google ↗"); tab.setAllCaps(false);
+            tab.setOnClickListener(v -> { String cur = inApp.getUrl(); if (cur != null) openCustomTab(Uri.parse(cur)); });
+            bar.addView(close); bar.addView(inAppUrl, new android.widget.LinearLayout.LayoutParams(0, -2, 1f)); bar.addView(tab);
+            inApp = new WebView(this);
+            WebSettings s = inApp.getSettings(); s.setJavaScriptEnabled(true); s.setDomStorageEnabled(true); s.setAllowFileAccess(false); s.setAllowContentAccess(false);
+            s.setMixedContentMode(WebSettings.MIXED_CONTENT_NEVER_ALLOW); s.setSupportMultipleWindows(false); s.setJavaScriptCanOpenWindowsAutomatically(false);
+            CookieManager.getInstance().setAcceptThirdPartyCookies(inApp, true);
+            inApp.setWebViewClient(new WebViewClient() {
+                @Override public void onPageStarted(WebView v, String url, android.graphics.Bitmap f) { inAppUrl.setText(url); }
+                @Override public boolean shouldOverrideUrlLoading(WebView v, WebResourceRequest r) {
+                    Uri t = r.getUrl(); String sc = t.getScheme() == null ? "" : t.getScheme();
+                    if (sc.equals("https") || sc.equals("http")) return false;   // stay in the in-app browser
+                    if (sc.equals("intent")) {
+                        try { Intent it = Intent.parseUri(t.toString(), Intent.URI_INTENT_SCHEME); String fb = it.getStringExtra("browser_fallback_url");
+                              Uri f = publicHttps(fb); if (f != null) v.loadUrl(f.toString()); } catch (Exception ignored) {}
+                    }
+                    return true;   // never hand the link to another app
+                }
+            });
+            inApp.setWebChromeClient(new WebChromeClient());
+            inAppBox.addView(bar); inAppBox.addView(inApp, new android.widget.LinearLayout.LayoutParams(-1, 0, 1f));
+            ((android.widget.FrameLayout) web.getParent()).addView(inAppBox, new android.widget.FrameLayout.LayoutParams(-1, -1));
+        }
+        inAppBox.setVisibility(android.view.View.VISIBLE); inApp.loadUrl(u.toString());
+    }
+    void hideInApp() { if (inAppBox != null) { inAppBox.setVisibility(android.view.View.GONE); inApp.onPause(); inApp.onResume(); } }
+
     static Uri safeServer(String url) {
         if (url == null) return null; Uri u = Uri.parse(url.trim());
         if (!"https".equalsIgnoreCase(u.getScheme()) || u.getHost() == null || u.getHost().isEmpty() || u.getUserInfo() != null) return null;
@@ -264,14 +334,15 @@ public class MainActivity extends Activity {
 
     @Override public void onCreate(Bundle state) {
         super.onCreate(state);
-        store = new SecureStore(this); siwc = new SiwcCore(store);
+        store = new SecureStore(this); siwc = new SiwcCore(store); hosted = new HostedDirect(store);
         tts = new TextToSpeech(this, s -> ttsReady = s == TextToSpeech.SUCCESS);
         tts.setOnUtteranceProgressListener(new UtteranceProgressListener() {
             @Override public void onStart(String id) {}
             @Override public void onDone(String id) { finishTts(id, null); }
             @Override public void onError(String id) { finishTts(id, "ההקראה נכשלה"); }
         });
-        web = new WebView(this); web.setBackgroundColor(Color.rgb(8, 8, 26)); setContentView(web);
+        web = new WebView(this); web.setBackgroundColor(Color.rgb(8, 8, 26));
+        android.widget.FrameLayout root = new android.widget.FrameLayout(this); root.addView(web); setContentView(root);
         WebSettings ws = web.getSettings();
         ws.setJavaScriptEnabled(true); ws.setDomStorageEnabled(true); ws.setAllowFileAccess(false); ws.setAllowContentAccess(true);
         ws.setMixedContentMode(WebSettings.MIXED_CONTENT_NEVER_ALLOW); ws.setMediaPlaybackRequiresUserGesture(false);
@@ -280,6 +351,7 @@ public class MainActivity extends Activity {
             @Override public void onPageStarted(WebView v, String url, android.graphics.Bitmap f) { localPage = url != null && url.startsWith("file:///android_asset/"); }
             @Override public boolean shouldOverrideUrlLoading(WebView v, WebResourceRequest r) {
                 Uri u = r.getUrl(); if (sameOrigin(u)) return false;
+                if (localPage && !r.isForMainFrame() && "https".equals(u.getScheme())) return false;   // hosted live view inside the browser tab
                 if ("file".equals(u.getScheme()) && u.toString().startsWith("file:///android_asset/") && localPage) return false;
                 if ("https".equals(u.getScheme())) { try { openInBrowser(u); } catch (Exception ignored) {} }
                 return true;
@@ -320,6 +392,7 @@ public class MainActivity extends Activity {
     }
 
     @Override public void onBackPressed() {
+        if (inAppBox != null && inAppBox.getVisibility() == android.view.View.VISIBLE) { if (inApp.canGoBack()) inApp.goBack(); else hideInApp(); return; }
         if (approved != null) { loadLocal("agent.html"); return; }   // leave the remote studio back to the local agent
         if (web.canGoBack() && localPage) { web.goBack(); return; }
         super.onBackPressed();

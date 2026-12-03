@@ -335,6 +335,25 @@ input,button{{box-sizing:border-box;width:100%;padding:14px;margin:8px 0;font:in
         if path=='/api/live/accounts':
             if not browser_installed():raise RuntimeError('הדפדפן לא מותקן במנוע')
             return self.j(BROWSER.live_accounts())
+        if path in ('/api/live/backends','/api/live/backend','/api/live/native'):
+            from studio import browser_backends as BB
+            if path=='/api/live/backend':
+                bid=str(b.get('id') or '')
+                if bid not in BB.BACKENDS:raise ValueError('דפדפן לא מוכר')
+                if b.get('remove'):
+                    BB.remove_keys(bid)
+                    if BB.active()==bid:BB.select('local');BROWSER.switch_backend('none')
+                if b.get('keys'):BB.set_keys(bid,b['keys'] if isinstance(b['keys'],dict) else {})
+                if b.get('select'):
+                    if not browser_installed():raise RuntimeError('Playwright לא מותקן במנוע')
+                    BROWSER.switch_backend(bid)
+            if path=='/api/live/native':
+                if not BROWSER.ctx:raise RuntimeError('הדפדפן לא פתוח')
+                u=BROWSER.native_live_url()
+                if not u:raise RuntimeError('לדפדפן הזה אין תצוגה חיה של הספק — השתמשו בשידור שלנו')
+                return self.j({'url':u})
+            st=BROWSER.backend_state() if browser_installed() else {}
+            return self.j({**BB.listing(st.get('backend') if st.get('running') else None),'state':st})
         if path=='/api/live/upload':
             import base64 as _b64
             return self.j(BROWSER.live_upload(str(b.get('name') or 'file'),_b64.b64decode(str(b.get('data') or ''),validate=True)))

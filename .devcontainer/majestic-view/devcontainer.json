@@ -1,0 +1,10 @@
+{
+  "name": "Majestic View engine (live Chromium)",
+  "image": "mcr.microsoft.com/devcontainers/python:3.12",
+  "workspaceFolder": "/workspaces/${localWorkspaceFolderBasename}/majestic-view",
+  "postCreateCommand": "bash cloud/codespaces/setup.sh",
+  "postStartCommand": "bash cloud/codespaces/start.sh",
+  "forwardPorts": [8790],
+  "portsAttributes": { "8790": { "label": "Majestic View", "onAutoForward": "notify" } },
+  "hostRequirements": { "cpus": 2, "memory": "8gb" }
+}

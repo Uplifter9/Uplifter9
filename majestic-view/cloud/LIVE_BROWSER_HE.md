@@ -9,6 +9,9 @@
 | **המחשב בבית** + Tailscale | הכי פשוט, חינם | כן, לתמיד |
 | **Vercel Sandbox** | בלי מחשב דלוק | כן, הדיסק נשמר בין הפעלות. כל הפעלה: עד 45 דקות (Hobby) או עד 24 שעות (Pro) |
 | **Oracle Cloud Free / כל שרת** (Docker) | מנוע ענן שפועל תמיד | כן, לתמיד (volume) |
+| **Hugging Face Spaces** (`cloud/huggingface`) | בלי SSH ובלי כרטיס אשראי | עד הפעלה מחדש (אין דיסק קבוע בחינם) |
+| **GitHub Codespaces** (`cloud/codespaces`) | בלי SSH, כ-60 שעות בחודש | כן, עד שמוחקים את ה-Codespace |
+| **דפדפן ענן** (Steel / Browserbase / Hyperbrowser / Anchor / Browserless) | בלי לנהל דפדפן | כן, אצל הספק. ראו `HOSTED_BROWSERS_HE.md` |
 
 ### 1) מחשב בבית
 ```bash

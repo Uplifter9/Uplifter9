@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,interactive-widget=resizes-content">
-<title>Majestic View 13</title>
+<title>Majestic View 14</title>
 <style>
 @font-face{font-family:Rubik;src:url(Rubik.ttf) format('truetype');font-weight:300 900}
 :root{--bg:#08081a;--ink:#f4f5ff;--mute:#a3a8cc;--line:rgba(255,255,255,.1);--glass:rgba(20,20,46,.7);--a1:#7c4dff;--a2:#00c8ff;--a3:#ff40aa;--ok:#4ef0b0;--warn:#ffc65c;--bad:#ff6b8b}
@@ -46,9 +46,13 @@ video{width:100%;border-radius:14px;margin-top:8px;background:#000}
 .lvbar input,.lvkeys input{flex:1;min-width:0;border:1px solid var(--line);background:rgba(0,0,0,.35);color:inherit;font:inherit;font-size:13.5px;border-radius:12px;padding:9px 11px}
 .ic2{flex:none;width:38px;height:38px;border-radius:12px;border:1px solid var(--line);background:rgba(255,255,255,.07);color:inherit;font-size:17px}
 .lvscreen{position:relative;flex:none;width:100%;aspect-ratio:var(--ar,430/760);max-height:78vh;border-radius:18px;overflow:hidden;border:1px solid rgba(255,255,255,.16);background:radial-gradient(circle at 50% 30%,rgba(124,77,255,.25),rgba(0,0,0,.6));box-shadow:0 10px 40px rgba(0,0,0,.45);touch-action:none}
+.lvengines{flex:none;display:flex;gap:6px;overflow-x:auto;padding:2px 2px 4px;scrollbar-width:none}.lvengines::-webkit-scrollbar{display:none}
+.lve{flex:none;display:flex;align-items:center;gap:4px;padding:6px 10px;border-radius:12px;border:1px solid var(--line);background:rgba(255,255,255,.04);color:inherit;font:inherit;font-size:12px;white-space:nowrap}.lve.on{border-color:var(--a2);background:rgba(0,200,255,.16)}.lve i{font-style:normal}.lve.run{box-shadow:0 0 0 2px rgba(53,208,127,.5) inset}
+.lvscreen iframe{position:absolute;inset:0;width:100%;height:100%;border:0;background:#fff}
+.lvkey{display:grid;gap:8px;text-align:right;max-width:340px;margin:auto}.lvkey input{width:100%;padding:9px;border-radius:10px;border:1px solid var(--line);background:rgba(0,0,0,.35);color:inherit;font:inherit;direction:ltr}
 .lvscreen img{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;object-position:top;user-select:none;-webkit-user-select:none}
 .lvmsg{position:absolute;inset:0;display:grid;place-items:center;text-align:center;padding:24px;color:#dfe2ff;background:rgba(8,8,26,.84);backdrop-filter:blur(3px);font-size:14.5px;line-height:1.6}
-.lvmsg[hidden]{display:none}.lvmsg b{color:#fff}.lvmsg .btn{margin-top:10px}
+.lvmsg[hidden],.lvkeys[hidden],.lvscreen iframe[hidden],.lvscreen img[hidden]{display:none}.lvmsg b{color:#fff}.lvmsg .btn{margin-top:10px}
 .lvbusy{position:absolute;top:10px;inset-inline-start:10px;width:22px;height:22px;border-radius:50%;border:3px solid rgba(255,255,255,.25);border-top-color:var(--a2);animation:sp .8s linear infinite}
 @keyframes sp{to{transform:rotate(360deg)}}
 .lvnote{color:var(--mute);font-size:12px;line-height:1.5;margin:2px 4px 0;text-align:center}
@@ -118,9 +122,10 @@ input.f,select.f,textarea.f{width:100%;font:inherit;font-size:14px;color:var(--i
 </section>
 
 <section class="view" id="v-browser"><div class="lv">
+  <div class="lvengines" id="lvEngines" role="radiogroup" aria-label="איזה דפדפן"></div>
   <div class="lvtop" id="lvTop"></div>
   <div class="lvbar"><button class="ic2" id="lvBack" aria-label="אחורה">→</button><input id="lvUrl" dir="ltr" placeholder="כתובת או בחרו שירות" autocomplete="off" enterkeyhint="go"><button class="ic2" id="lvReload" aria-label="רענון">⟳</button><button class="ic2" id="lvExt" aria-label="פתח בדפדפן הטלפון" title="פתח ב-Chrome">↗</button></div>
-  <div class="lvscreen" id="lvScreen"><img id="lvImg" alt="" draggable="false"><div class="lvmsg" id="lvMsg"></div><div class="lvbusy" id="lvBusy" hidden></div><div class="lvover"><div class="lvagent" id="lvAgent" hidden></div><button class="lvchip" id="lvUp" hidden>📎 האתר מבקש קובץ — בחרו</button><span class="lvchip" id="lvDl" hidden></span><button class="lvchip" id="lvFull" aria-label="מסך מלא">⛶</button></div><input type="file" id="lvUpFile" hidden></div>
+  <div class="lvscreen" id="lvScreen"><img id="lvImg" alt="" draggable="false"><iframe id="lvFrame" hidden title="תצוגה חיה של דפדפן הענן" referrerpolicy="no-referrer" allow="clipboard-read; clipboard-write; fullscreen"></iframe><div class="lvmsg" id="lvMsg"></div><div class="lvbusy" id="lvBusy" hidden></div><div class="lvover"><div class="lvagent" id="lvAgent" hidden></div><button class="lvchip" id="lvUp" hidden>📎 האתר מבקש קובץ — בחרו</button><span class="lvchip" id="lvDl" hidden></span><button class="lvchip" id="lvNative" hidden>👁 תצוגת הספק</button><button class="lvchip" id="lvFull" aria-label="מסך מלא">⛶</button></div><input type="file" id="lvUpFile" hidden></div>
   <div class="lvkeys"><input id="lvType" placeholder="⌨️ הקלדה לדפדפן…" autocomplete="off" autocapitalize="off" spellcheck="false" enterkeyhint="send"><button class="ic2" id="lvBs" aria-label="מחק">⌫</button><button class="ic2" id="lvEnter" aria-label="אנטר">↵</button></div>
   <div class="lvbot" id="lvBot"></div>
   <p class="lvnote">הדפדפן רץ במנוע שלכם (מחשב / Oracle / ענן) עם פרופיל קבוע: מתחברים פעם אחת — גם עם Google — והסוכן משתמש בחשבון. סיסמאות לא נשמרות באפליקציה.</p>
@@ -149,13 +154,22 @@ input.f,select.f,textarea.f{width:100%;font:inherit;font-size:14px;color:var(--i
       <li>פתחו פורטים: Networking ← Virtual cloud networks ← ה-VCN ← <b>Security Lists ← Default ← Add Ingress Rules</b>: מקור ‎0.0.0.0/0‎, ‏TCP, יעד <b>80,443</b>.</li>
       <li>אחרי ~10 דקות הזינו את ה-Public IP של המכונה: <input class="f" id="orIp" placeholder="129.153.10.20" inputmode="decimal" style="direction:ltr;margin-top:6px" autocomplete="off"><div class="row"><button class="btn" id="orConnect">חבר את השרת</button></div></li>
     </ol><div class="sub" id="orOut" aria-live="polite"></div></div>
+  <div class="card" id="hfCard"><h3>🤗 מנוע חינמי בלי SSH — Hugging Face</h3><p class="sub">Chromium חי + סוכן + רינדור ב-Space חינמי. הכול באתר, בלי כרטיס אשראי. נרדם אחרי כ-48 שעות בלי שימוש, ובלי דיסק קבוע (להתחברויות קבועות בחרו בדפדפן ענן כמו Steel).</p>
+    <ol class="steps">
+      <li>חשבון חינמי: <button class="btn sec mini" id="hfJoin">huggingface.co</button></li>
+      <li><b>New Space</b> ← SDK: <b>Docker</b> ← Blank ← <b>Public</b>: <button class="btn sec mini" id="hfNew">יצירת Space</button></li>
+      <li>Files ← Add file ← <b>Create new file</b>: קובץ בשם <b>Dockerfile</b> <button class="btn mini" id="hfDocker">📋 העתק Dockerfile</button>, והחליפו את <b>README.md</b> <button class="btn mini" id="hfReadme">📋 העתק README</button></li>
+      <li>Settings ← Variables and secrets ← <b>New secret</b> בשם <b dir="ltr">MV_REMOTE_TOKEN</b>: <button class="btn mini" id="hfTok">📋 צור והעתק אסימון</button></li>
+      <li>כשהסטטוס Running (כ-10 דקות): <input class="f" id="hfUrl" placeholder="https://user-space.hf.space" style="direction:ltr;margin-top:6px" autocomplete="off"><div class="row"><button class="btn" id="hfConnect">חבר</button></div></li>
+    </ol><div class="sub" id="hfOut" aria-live="polite"></div>
+    <p class="sub">💻 גם <b>GitHub Codespaces</b> עובד (‏cloud/codespaces): כ-60 שעות בחודש בחינם, נכבה אחרי 30 דקות בלי עריכה.</p></div>
   <div class="card"><h3>💻 חיבור מנוע — מחשב · Oracle · ענן</h3><p class="sub">חיבור פרטי למנוע שלכם (המחשב בבית דרך Tailscale, או שרת Oracle/ענן עם HTTPS ואסימון צימוד): דפדפן אוטונומי, Suno/Kling/Veo, תמונות אמיתיות, ייבוא סרטוני רשת וסרטונים ארוכים. במחשב הריצו <b dir="ltr">python install/pair_private.py</b> והעתיקו את הכתובת והאסימון. כפתור "חזור" מחזיר לכאן.</p>
     <input class="f" id="server" placeholder="https://studio.xxxx.ts.net" style="direction:ltr" autocomplete="off">
     <input class="f" id="serverTok" type="password" placeholder="אסימון צימוד (נשמר מוצפן במכשיר)" style="direction:ltr" autocomplete="off">
     <div class="row"><button class="btn sec" id="testSrv">בדיקת חיבור</button><button class="btn" id="connect">התחבר לאולפן</button></div>
     <div class="sub" id="srvHealth" aria-live="polite"></div></div>
   <div class="card"><h3>🎬 רינדור חופשי</h3><p class="sub">סרטון קצר מקטעי וידאו ותמונות מהטלפון.</p><div class="row"><button class="btn sec" id="free">פתח</button></div></div>
-  <div class="card"><h3>ℹ️ על האפליקציה</h3><p class="sub">Majestic View 13 (חבילה com.majesticview.agent) — מותקנת לצד גרסאות קודמות. מפתחות ואסימונים נשמרים מוצפנים ב-Android Keystore ולא נחשפים לדף. הגופן Rubik ברישיון SIL OFL.</p></div>
+  <div class="card"><h3>ℹ️ על האפליקציה</h3><p class="sub">Majestic View 14 (חבילה com.majesticview.agent) — מותקנת לצד גרסאות קודמות. מפתחות ואסימונים נשמרים מוצפנים ב-Android Keystore ולא נחשפים לדף. הגופן Rubik ברישיון SIL OFL.</p></div>
 </div></section>
 <div class="toast" id="toast"></div>
 
@@ -542,6 +556,25 @@ $('server').value = N && N.savedServer ? N.savedServer() : '';
 if (N && N.hasServerToken && N.hasServerToken()) $('serverTok').placeholder = 'אסימון שמור ✓ (השאירו ריק לשימוש בו)';
 // ---- Oracle Cloud free server: the app makes the token, the VM installs itself, the app adopts https://<ip>.sslip.io ----
 const ORACLE_INSTALL = 'https://raw.githubusercontent.com/uplifter9/uplifter9/ccr-ddef892e-3nr2um/majestic-view/cloud/oracle/install.sh';
+const HF_DOCKERFILE = "# Majestic View engine + live Chromium on a free Hugging Face Space (Docker SDK). No SSH, no server to manage.\n# The Space holds only this Dockerfile and README.md; the code is fetched from GitHub at build time.\n# Space settings -> Variables and secrets:\n#   secret   MV_REMOTE_TOKEN   a long random token (32+ characters) — the app generates one for you\n# The public address (<owner>-<space>.hf.space) is read from SPACE_HOST, which Hugging Face sets.\nFROM python:3.12-slim\nARG MV_REPO=uplifter9/uplifter9\nARG MV_BRANCH=ccr-ddef892e-3nr2um\nARG MV_SUBDIR=majestic-view\nENV DEBIAN_FRONTEND=noninteractive PYTHONUNBUFFERED=1 PLAYWRIGHT_BROWSERS_PATH=/opt/pw \\\n    MV_HOST=0.0.0.0 MV_PORT=7860 MV_WORKSPACE=/tmp/mv/workspace MV_BROWSER_PROFILE=/tmp/mv/browser-profile HOME=/home/user\nRUN apt-get update -qq && apt-get install -y -qq --no-install-recommends ffmpeg xvfb fonts-noto-core fonts-noto-color-emoji espeak-ng curl ca-certificates \\\n    && rm -rf /var/lib/apt/lists/*\nWORKDIR /app\nRUN curl -fsSL \"https://codeload.github.com/${MV_REPO}/tar.gz/refs/heads/${MV_BRANCH}\" | tar -xz --strip-components=2 --wildcards \"*/${MV_SUBDIR}/*\" \\\n    && rm -rf android dist workspace\nRUN pip install --no-cache-dir -r requirements.txt playwright edge-tts yt-dlp && python -m playwright install --with-deps chromium\nRUN useradd -m -u 1000 user && mkdir -p /tmp/mv && chown -R user /app /tmp/mv\nUSER user\nEXPOSE 7860\nCMD [\"sh\", \"-c\", \"export MV_TRUSTED_PROXY_HOST=\\\"${MV_TRUSTED_PROXY_HOST:-$SPACE_HOST}\\\"; exec python app/server.py\"]\n";
+const HF_README = "---\ntitle: Majestic View Engine\nemoji: 🎬\ncolorFrom: purple\ncolorTo: blue\nsdk: docker\napp_port: 7860\npinned: false\n---\nPrivate Majestic View engine with a live Chromium browser. Access requires the pairing token (Space secret `MV_REMOTE_TOKEN`).\n";
+$('hfJoin').onclick = () => N && N.customTab ? N.customTab('https://huggingface.co/join') : window.open('https://huggingface.co/join');
+$('hfNew').onclick = () => N && N.customTab ? N.customTab('https://huggingface.co/new-space') : window.open('https://huggingface.co/new-space');
+$('hfDocker').onclick = () => { if (!N) return toast('זמין באפליקציה'); N.copy(HF_DOCKERFILE); toast('📋 ה-Dockerfile הועתק'); };
+$('hfReadme').onclick = () => { if (!N) return toast('זמין באפליקציה'); N.copy(HF_README); toast('📋 README הועתק'); };
+$('hfTok').onclick = () => {
+  if (!N) return toast('זמין באפליקציה');
+  if (N.hasPendingToken() && !confirm('כבר נוצר אסימון. ליצור חדש? (רק ל-Space חדש)')) return;
+  N.copy(N.newEngineToken()); $('hfOut').textContent = '📋 האסימון הועתק — הדביקו אותו כ-Secret בשם MV_REMOTE_TOKEN. הוא שמור מוצפן גם בטלפון.';
+};
+$('hfConnect').onclick = async () => {
+  const u = $('hfUrl').value.trim().replace(/\/+$/, ''), out = $('hfOut');
+  if (!/^https:\/\/[a-z0-9-]+\.hf\.space$/i.test(u)) return toast('כתובת בצורה https://user-space.hf.space');
+  if (!N || !N.adoptServer(u)) return toast('קודם צרו אסימון (שלב 4)');
+  $('server').value = u; out.textContent = '⏳ מתחבר…';
+  try { const h = JSON.parse(await call('testServer', u, '')); out.innerHTML = `✅ המנוע מחובר (גרסה ${esc(h.version)}) · ${h.browser_ready ? '🌐 Chromium מוכן' : '⏳ Chromium לא מוכן'}<br><button class="btn" onclick="document.querySelector('nav button[data-v=browser]').click()">פתח את הדפדפן</button>`; }
+  catch (e) { out.innerHTML = '❌ ' + esc(e.message) + '<br><small>ה-Space עוד נבנה? בדקו שהוא Public ושה-Secret נשמר, ואז Restart.</small>'; }
+};
 function oracleScript(tok) { return `#!/bin/bash\n# Majestic View engine + Chromium (Playwright) — installs itself, ~10 minutes\nexport MV_TOKEN='${tok}'\ncurl -fsSL ${ORACLE_INSTALL} | bash\n`; }
 function sslipUrl(ip) { const m = String(ip).trim().match(/^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/); if (!m || m.slice(1).some(x => +x > 255)) return null;
   const [a, b] = [+m[1], +m[2]]; if (a === 10 || a === 127 || a === 0 || (a === 192 && b === 168) || (a === 172 && b >= 16 && b <= 31) || (a === 100 && b >= 64 && b <= 127) || (a === 169 && b === 254)) return null;
@@ -625,6 +658,7 @@ const LIVE = (() => {
     const a = $('lvAgent'); a.hidden = !st.agent;
     if (st.agent) a.innerHTML = st.takeover ? '✋ אתם שולטים — הסוכן עצר' : `🤖 הסוכן עובד ב-${esc(st.agent_service || 'דפדפן')} · <button id="lvTake">✋ קח שליטה</button>`;
     const tk = $('lvTake'); if (tk) tk.onclick = () => engine('POST', '/api/live/control', { take: true }).then(s => { st = s; bar(); toast('אתם שולטים בדפדפן'); }).catch(e => toast(e.message));
+    $('lvNative').hidden = !(st.backend && st.backend !== 'local');
     $('lvUp').hidden = !st.chooser; $('lvDl').hidden = !(st.downloads || []).length;
     if ((st.downloads || []).length) $('lvDl').textContent = `📥 ${st.downloads.length} ירדו למנוע`;
     $('lvDl').title = (st.downloads || []).map(d => d.name).join('\n');
@@ -637,7 +671,12 @@ const LIVE = (() => {
   img.onload = () => { if (img.naturalWidth) show(''); };
   async function open(id, url) {
     active = id; document.querySelectorAll('.lvp').forEach(b => b.classList.toggle('on', b.dataset.id === id));
-    $('lvUrl').value = url || ''; if (!hasEngine()) return noEngine(url);
+    $('lvUrl').value = url || '';
+    const m = route();
+    if (m === 'phone') return phoneOpen(url);
+    if (m === 'direct') return directOpen(url);
+    if (m === 'none') return noEngine(url);
+    frameOff();
     busy.hidden = false; show('<div>⏳ פותח…</div>');
     try {
       const w = 430, h = Math.round(w * scr.clientHeight / Math.max(1, scr.clientWidth)) || 760;
@@ -672,7 +711,7 @@ const LIVE = (() => {
   ty.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); flush(); send({ type: 'key', key: 'Enter' }); } else if (e.key === 'Backspace' && !ty.value) { e.preventDefault(); send({ type: 'key', key: 'Backspace' }); } });
   function flush() { const v = ty.value; if (v) { ty.value = ''; send({ type: 'type', text: v }); } }
   $('lvBs').onclick = () => send({ type: 'key', key: 'Backspace' }); $('lvEnter').onclick = () => { flush(); send({ type: 'key', key: 'Enter' }); };
-  $('lvBack').onclick = () => st.open && send({ type: 'back' }); $('lvReload').onclick = () => st.open && send({ type: 'reload' });
+  $('lvBack').onclick = () => route() === 'engine' ? st.open && send({ type: 'back' }) : toast('אחורה: בתוך התצוגה עצמה'); $('lvReload').onclick = () => route() === 'engine' ? st.open && send({ type: 'reload' }) : (frame.src && (frame.src = frame.src));
   $('lvUrl').addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); const u = $('lvUrl').value.trim(); if (u) open('url', /^https?:\/\//.test(u) ? u : 'https://' + u); } });
   document.querySelectorAll('.lvp').forEach(b => b.onclick = () => open(b.dataset.id, b.dataset.url));
   const external = () => { const u = $('lvUrl').value.trim(); if (!u) return toast('בחרו שירות'); N ? N.openSite(/^https?:\/\//.test(u) ? u : 'https://' + u) : window.open(u, '_blank', 'noopener'); };
@@ -705,11 +744,117 @@ const LIVE = (() => {
       }
     } catch (e) { a.fail(e.message); return { error: e.message }; }
   }
+  /* ---- switchable browsers: the engine's Chromium, hosted clouds (Steel, Browserbase, Hyperbrowser, Anchor, Browserless),
+         your own CDP endpoint, or the phone's own in-app browser. Hosted clouds also work straight from the phone without an engine. ---- */
+  const BACKENDS_UI = [['local', '🖥️', 'המנוע שלי'], ['steel', '⚙️', 'Steel'], ['browserbase', '🅱️', 'Browserbase'], ['hyperbrowser', '⚡', 'Hyperbrowser'],
+    ['anchor', '⚓', 'Anchor'], ['browserless', '🌀', 'Browserless'], ['cdp', '🔌', 'CDP משלי'], ['phone', '📱', 'בטלפון']];
+  const DIRECT = ['steel', 'browserbase', 'hyperbrowser', 'anchor'];
+  const SIGNUP = { steel: 'https://app.steel.dev', browserbase: 'https://www.browserbase.com', hyperbrowser: 'https://app.hyperbrowser.ai', anchor: 'https://app.anchorbrowser.io', browserless: 'https://www.browserless.io' };
+  const FIELDS = { steel: [['STEEL_API_KEY', 'Steel API key']], browserbase: [['BROWSERBASE_API_KEY', 'Browserbase API key'], ['BROWSERBASE_PROJECT_ID', 'Project ID (רשות)']],
+    hyperbrowser: [['HYPERBROWSER_API_KEY', 'Hyperbrowser API key']], anchor: [['ANCHOR_API_KEY', 'Anchor API key']], browserless: [['BROWSERLESS_TOKEN', 'Browserless token']], cdp: [['MV_CDP_URL', 'wss://… (CDP)']] };
+  const frame = $('lvFrame'), eng = $('lvEngines');
+  let sel = localStorage.getItem('mv_browser') || '', list = null, hst = {};
+  const hostedSt = () => { try { return JSON.parse((native() && native().hostedStatus && native().hostedStatus()) || '{}'); } catch (e) { return {}; } };
+  function route() {
+    if (!sel) sel = hasEngine() ? 'local' : 'phone';
+    if (sel === 'phone') return 'phone';
+    if (hasEngine()) return 'engine';
+    return DIRECT.includes(sel) ? 'direct' : 'none';
+  }
+  function dotFor(id) {
+    if (id === 'phone') return 'connected';
+    if (hasEngine()) { const b = list && list.backends.find(x => x.id === id); return b ? (b.configured ? 'connected' : 'not_connected') : 'unknown'; }
+    if (DIRECT.includes(id)) return (hst.keys || []).includes(id) ? 'connected' : 'not_connected';
+    return 'unknown';
+  }
+  function engines() {
+    route(); hst = hostedSt();
+    const running = hasEngine() ? (list && list.state && list.state.running ? list.state.backend : '') : (hst.running ? hst.bid : '');
+    eng.innerHTML = BACKENDS_UI.map(([id, ic, n]) => `<button class="lve${id === sel ? ' on' : ''}${id === running ? ' run' : ''}" data-b="${id}" role="radio" aria-checked="${id === sel}"><i>${ic}</i>${esc(n)}<b class="dot" data-s="${dotFor(id)}"></b></button>`).join('')
+      + `<button class="lve" data-b="info" aria-label="הסבר">ⓘ</button>`;
+    eng.querySelectorAll('.lve').forEach(b => b.onclick = () => choose(b.dataset.b));
+    $('lvNative').hidden = !(route() === 'engine' && st.backend && st.backend !== 'local');
+    document.querySelector('.lvkeys').hidden = route() !== 'engine';
+  }
+  async function refreshList() { if (!hasEngine()) return engines(); try { list = await engine('POST', '/api/live/backends'); if (!localStorage.getItem('mv_browser') && list.active) sel = list.active; } catch (e) { } engines(); }
+  const frameOff = () => { frame.hidden = true; frame.removeAttribute('src'); img.hidden = false; };
+  const frameOn = u => { frame.src = u; frame.hidden = false; img.hidden = true; show(''); };
+  const phoneMsg = '<div>📱 <b>דפדפן הטלפון</b> — נפתח בתוך האפליקציה, בלי שרת.<br>Google חוסם כניסה בדפדפן מוטמע: לכניסה עם Google לחצו שם <b>"Google ↗"</b> (נפתח ב-Chrome בכרטיסייה מותאמת).<br><small>הסוכן האוטומטי עובד רק בדפדפן של מנוע או ענן.</small></div>';
+  function phoneOpen(url) {
+    frameOff(); show(phoneMsg); if (!url) return;
+    if (N && N.inApp) N.inApp(url); else window.open(url, '_blank', 'noopener');
+  }
+  async function directStart(id) {
+    busy.hidden = false; show(`<div>⏳ פותח סשן ב-${esc(id)}…</div>`);
+    try { hst = JSON.parse(await call('hostedStart', id)); frameOn(hst.live); toast(`☁️ ${id}: סשן של עד 15 דקות. הפרופיל נשמר אצל הספק.`); engines(); return true; }
+    catch (e) { show(`<div>❌ ${esc(e.message)}<br><button class="btn sec" onclick="LIVE.keys('${id}')">החלפת מפתח</button></div>`); return false; }
+    finally { busy.hidden = true; }
+  }
+  async function directOpen(url) {
+    hst = hostedSt();
+    if (!(hst.keys || []).includes(sel)) return keyForm(sel);
+    if (!hst.running || hst.bid !== sel) { if (!await directStart(sel)) return; }
+    else if (frame.hidden) frameOn(hst.live);
+    if (url) call('hostedNav', url).catch(e => toast(e.message));
+  }
+  function keyForm(id) {
+    const where = hasEngine() ? 'engine' : 'phone';
+    frameOff();
+    show(`<div class="lvkey"><b>${esc((BACKENDS_UI.find(b => b[0] === id) || [])[2] || id)} — מפתח</b>
+      ${(FIELDS[id] || []).map(([k, l]) => `<input data-k="${k}" type="${/PROJECT/.test(k) ? 'text' : 'password'}" placeholder="${esc(l)}" autocomplete="off">`).join('')}
+      <small>${where === 'engine' ? 'נשמר רק במנוע שלכם (קובץ בהרשאה 600), לא בטלפון ולא בכתובת.' : 'נשמר מוצפן ב-Keystore של הטלפון. נשלח רק לספק עצמו.'}</small>
+      <button class="btn" id="lvKeySave">שמור והפעל</button>${SIGNUP[id] ? `<button class="btn sec" id="lvKeySign">פתיחת חשבון חינמי ↗</button>` : ''}
+      ${where === 'phone' && !DIRECT.includes(id) ? '<small>⚠️ הדפדפן הזה דורש מנוע (מחשב / Oracle / Hugging Face).</small>' : ''}</div>`);
+    const sg = $('lvKeySign'); if (sg) sg.onclick = () => N && N.customTab ? N.customTab(SIGNUP[id]) : window.open(SIGNUP[id], '_blank', 'noopener');
+    $('lvKeySave').onclick = async () => {
+      const vals = {}; msg.querySelectorAll('input[data-k]').forEach(i => { if (i.value.trim()) vals[i.dataset.k] = i.value.trim(); });
+      const main = FIELDS[id][0][0]; if (!vals[main]) return toast('הזינו מפתח');
+      if (where === 'engine') {
+        busy.hidden = false;
+        try { list = await engine('POST', '/api/live/backend', { id, keys: vals, select: true }); sel = id; localStorage.setItem('mv_browser', id); show(''); toast('✅ הדפדפן הוחלף'); afterSwitch(); }
+        catch (e) { toast(e.message); } finally { busy.hidden = true; }
+      } else {
+        if (!N || !N.hostedKey) return toast('זמין באפליקציה');
+        N.hostedKey(id, vals[main], vals.BROWSERBASE_PROJECT_ID || ''); sel = id; localStorage.setItem('mv_browser', id); engines(); directOpen($('lvUrl').value.trim() ? (/^https?:\/\//.test($('lvUrl').value.trim()) ? $('lvUrl').value.trim() : 'https://' + $('lvUrl').value.trim()) : '');
+      }
+    };
+  }
+  async function afterSwitch() {
+    engines();
+    try { st = await engine('POST', '/api/live/state'); if (st.open) { $('lvUrl').value = st.url; if (!ticket) await stream(); bar(); } else show('<div>✅ הדפדפן מוכן — בחרו שירות.</div>'); } catch (e) { }
+    refreshList();
+  }
+  async function choose(id) {
+    if (id === 'info') return show(`<div style="text-align:right">🔀 <b>מחליפים דפדפן בכל רגע</b><br>🖥️ <b>המנוע שלי</b> — Chromium במחשב / Oracle / Hugging Face / Codespaces. חינם, פרופיל קבוע, סוכן מלא.<br>⚙️🅱️⚡⚓ <b>עננים</b> — Steel, ‏Browserbase, ‏Hyperbrowser, ‏Anchor: שכבות חינמיות מוגבלות (סשן עד 15 דקות). עובדים גם ישירות מהטלפון, בלי מנוע.<br>🌀 <b>Browserless</b> ו-🔌 <b>CDP משלי</b> — דרך המנוע.<br>📱 <b>בטלפון</b> — בלי שרת בכלל; Google דרך "Google ↗".<br><small>המפתחות נשמרים במנוע או ב-Keystore, לעולם לא בקוד.</small></div>`);
+    const prev = sel; sel = id; localStorage.setItem('mv_browser', id);
+    if (id === 'phone') { engines(); return phoneOpen(''); }
+    if (hasEngine()) {
+      const b = list && list.backends.find(x => x.id === id);
+      if (b && !b.configured) return keyForm(id);
+      busy.hidden = false; show(`<div>🔀 מחליף ל-${esc(id)}…</div>`);
+      try { list = await engine('POST', '/api/live/backend', { id, select: true }); frameOff(); show(''); toast('✅ הדפדפן הוחלף'); afterSwitch(); }
+      catch (e) { show(`<div>❌ ${esc(e.message)}${FIELDS[id] ? `<br><button class="btn sec" onclick="LIVE.keys('${id}')">מפתח</button>` : ''}</div>`); sel = prev; engines(); }
+      finally { busy.hidden = true; }
+      return;
+    }
+    if (!DIRECT.includes(id)) { engines(); return keyForm(id); }
+    engines(); hst = hostedSt();
+    if (!(hst.keys || []).includes(id)) return keyForm(id);
+    if (hst.running && hst.bid !== id) { try { await call('hostedStop'); } catch (e) { } }
+    directOpen('');
+  }
+  $('lvNative').onclick = async () => {
+    if (!frame.hidden) return frameOff();
+    try { const r = await engine('POST', '/api/live/native'); frameOn(r.url); } catch (e) { toast(e.message); }
+  };
   return {
-    external, open, task, hasEngine, accounts,
+    external, open, task, hasEngine, accounts, keys: keyForm, route, engines,
     async shown() {
       if (WORK.mode === 'live') WORK.giveBack();
+      engines(); refreshList();
       if (ready) return; ready = true;
+      if (route() === 'phone') return show(phoneMsg);
+      if (route() === 'direct') { hst = hostedSt(); if (hst.running && hst.live) frameOn(hst.live); else show('<div>☁️ בחרו שירות — הוא ייפתח בדפדפן הענן שבחרתם, ישירות מהטלפון.</div>'); return; }
       if (!hasEngine()) return noEngine();
       try { st = await engine('POST', '/api/live/state'); if (st.open) { $('lvUrl').value = st.url; await stream(); bar(); } else show('<div>🌐 בחרו שירות למעלה או למטה — הוא ייפתח כאן, בדפדפן החי של המנוע שלכם.</div>'); accounts(); }
       catch (e) { show(`<div>❌ המנוע לא זמין: ${esc(e.message)}<br><button class="btn" onclick="document.querySelector('nav button[data-v=more]').click()">בדיקת חיבור</button></div>`); ready = false; }

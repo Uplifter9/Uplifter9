@@ -1,7 +1,7 @@
-# Majestic View 13 — מאסטר פרומפט לסביבת פיתוח (IDE)
+# Majestic View 14 — מאסטר פרומפט לסביבת פיתוח (IDE)
 מתאים ל-Claude Code, ‏Codex, ‏Gemini CLI, ‏Cursor, ‏Windsurf, ‏VS Code/Copilot, ‏Cline וכל סוכן עם גישה לקבצים ולטרמינל.
 
-אתה המהנדס האחראי על Majestic View. המטרה המחייבת מוגדרת ב-`MASTER_PROMPT_HE.md`. המצב הנוכחי מתועד ב-`CAPABILITIES_HE.md` (מה עובד, מה חלקי ומה חסר), ב-`ARCHITECTURE_HE.md` (איפה כל רכיב נמצא) וב-`TEST_REPORT_V13.md`.
+אתה המהנדס האחראי על Majestic View. המטרה המחייבת מוגדרת ב-`MASTER_PROMPT_HE.md`. המצב הנוכחי מתועד ב-`CAPABILITIES_HE.md` (מה עובד, מה חלקי ומה חסר), ב-`ARCHITECTURE_HE.md` (איפה כל רכיב נמצא) וב-`TEST_REPORT_V14.md`.
 
 ## סדר עבודה
 1. קרא את `CAPABILITIES_HE.md` ו-`ARCHITECTURE_HE.md`, והרץ `python -m pytest -q tests/`. כל הבדיקות חייבות לעבור לפני שינוי ואחריו.
@@ -19,10 +19,11 @@
   - Playwright רץ ב-thread אחד בלבד (`BrowserAgent`).
   - בזמן עבודה של הסוכן ממתינים עם `self._wait(page, ms)`, כדי שהחלון החי ימשיך להתעדכן.
   - כל דף חדש מקבל `_route_guard` (חסימת כתובות פנימיות) ו-`_watch` (בורר קבצים והורדות).
+  - דפדפן חדש (ענן/CDP) נכנס רק ל-`studio/browser_backends.py` (`BACKENDS`, ‏`start`, ‏`release`) לפי SDK או תיעוד רשמי, ולטלפון ל-`HostedDirect.java` אם הוא עובד בלי מנוע. מפתחות רק דרך `set_keys` (קובץ 600) או Keystore, ושגיאות עוברות `redact`.
   - שם מתודה כפול אסור, כי מתודה אחת מחליפה את השנייה בשקט. יש על זה בדיקה.
 - **התנהגות הסוכן:** לא מקליד סיסמאות, לא עוקף CAPTCHA או MFA, לא לוחץ על תשלום או שדרוג. כשנדרש אדם הוא זורק `NeedUser`.
 - **עברית ב-JS:** לא משתמשים ב-`\b` אחרי אותיות עבריות. במקומו `(\s|$)`.
 - **בנייה:** APK נבנה עם `ANDROID_HOME=/opt/android-sdk gradle -p android assembleDebug` (או SDK מקומי) ונבדק עם `apksigner verify`.
 
 ## מסירה
-ZIP אחד שכולל APK, קוד מקור, `cloud/` (Oracle, ‏Vercel, ‏Docker), תיעוד בעברית ודוח בדיקות. דווח בכנות: מה נבדק חי, מה בסביבת בדיקה ומה לא נבדק.
+ZIP אחד שכולל APK, קוד מקור, `cloud/` (Oracle, ‏Hugging Face, ‏Codespaces, ‏Vercel, ‏Docker), תיעוד בעברית ודוח בדיקות. דווח בכנות: מה נבדק חי, מה בסביבת בדיקה ומה לא נבדק.

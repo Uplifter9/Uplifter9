@@ -185,6 +185,7 @@ function lvBar() {   // who drives (agent / you), file requests, downloads
   const st = LV.st, a = $('lvAgent'); a.hidden = !st.agent;
   if (st.agent) a.innerHTML = st.takeover ? '✋ אתם שולטים — הסוכן עצר' : `🤖 הסוכן עובד ב-${esc(st.agent_service || 'דפדפן')} <button id="lvTake">✋ קח שליטה</button>`;
   const tk = $('lvTake'); if (tk) tk.onclick = () => api('/api/live/control', { take: true }).then(s => { LV.st = s; lvBar(); }).catch(e => toast(e.message));
+  $('lvNative').hidden = !(st.backend && st.backend !== 'local');
   $('lvUp').hidden = !st.chooser; const dl = st.downloads || []; $('lvDl').hidden = !dl.length; $('lvDl').textContent = `📥 ${dl.length} קבצים ירדו לתיקיית browser-downloads`; $('lvDl').title = dl.map(d => d.name).join('\n');
 }
 async function lvAccounts() { try { const r = await api('/api/live/accounts', {}); document.querySelectorAll('.lvp').forEach(b => { const s = r.states[b.dataset.id] || 'unknown'; b.querySelector('.dot').dataset.s = s; b.title = LV_STATE[s]; }); } catch (e) { } }
@@ -197,8 +198,36 @@ async function lvOpen(id, url) {
     if (!$('lvImg').src) $('lvImg').src = '/api/live/stream?q=70&_=' + Date.now(); $('lvMsg').hidden = true; $('lvScreen').focus();
   } catch (e) { $('lvMsg').textContent = '❌ ' + e.message; }
 }
+/* switchable browsers: engine Chromium, Steel, Browserbase, Hyperbrowser, Anchor, Browserless, your own CDP (keys stay on the engine) */
+const LV_FIELDS = { steel: ['STEEL_API_KEY'], browserbase: ['BROWSERBASE_API_KEY', 'BROWSERBASE_PROJECT_ID'], hyperbrowser: ['HYPERBROWSER_API_KEY'], anchor: ['ANCHOR_API_KEY'], browserless: ['BROWSERLESS_TOKEN'], cdp: ['MV_CDP_URL'] };
+async function lvBackends(r) {
+  try { r = r || await api('/api/live/backends', {}); } catch (e) { return; }
+  const run = r.state && r.state.running ? r.state.backend : '';
+  $('lvEngines').innerHTML = r.backends.map(b => `<button class="lve${b.id === r.active ? ' on' : ''}${b.id === run ? ' run' : ''}" data-b="${b.id}" title="${esc(b.free + ' · ' + b.persist)}">${b.icon} ${esc(b.name)}<b class="dot" data-s="${b.configured ? 'connected' : 'not_connected'}"></b></button>`).join('')
+    + (r.state && r.state.error ? `<span class="hint">⚠️ ${esc(r.state.error)}</span>` : '');
+  document.querySelectorAll('.lve').forEach(x => x.onclick = () => { const b = r.backends.find(y => y.id === x.dataset.b); b.configured ? lvSwitch(b.id) : lvKeyForm(b); });
+}
+function lvKeyForm(b) {
+  const k = $('lvKey'); k.hidden = false;
+  k.innerHTML = `<b>${b.icon} ${esc(b.name)}</b>${(LV_FIELDS[b.id] || []).map(f => `<input data-k="${f}" type="${/PROJECT|CDP/.test(f) ? 'text' : 'password'}" placeholder="${f}" autocomplete="off">`).join('')}
+    <button class="btn" id="lvKeyGo">שמור והפעל</button>${b.signup ? `<a class="btn sec" href="${b.signup}" target="_blank" rel="noopener">פתיחת חשבון ↗</a>` : ''}<button class="btn sec" id="lvKeyX">✕</button>
+    <span class="hint">${esc(b.free)} · המפתח נשמר רק במנוע (הרשאה 600)${b.configured ? ' · <a href="#" id="lvKeyDel">מחק מפתח</a>' : ''}</span>`;
+  $('lvKeyX').onclick = () => k.hidden = true;
+  const del = $('lvKeyDel'); if (del) del.onclick = e => { e.preventDefault(); api('/api/live/backend', { id: b.id, remove: true }).then(r => { k.hidden = true; lvBackends(r); }).catch(er => toast(er.message)); };
+  $('lvKeyGo').onclick = () => { const keys = {}; k.querySelectorAll('input[data-k]').forEach(i => { if (i.value.trim()) keys[i.dataset.k] = i.value.trim(); });
+    lvSwitch(b.id, keys).then(ok => { if (ok) k.hidden = true; }); };
+}
+async function lvSwitch(id, keys) {
+  $('lvMsg').textContent = '🔀 מחליף דפדפן…'; $('lvMsg').hidden = false;
+  try { const r = await api('/api/live/backend', keys ? { id, keys, select: true } : { id, select: true }); lvBackends(r);
+    LV.st = await api('/api/live/state', {}); $('lvMsg').hidden = !!LV.st.open; if (!LV.st.open) $('lvMsg').textContent = '✅ הדפדפן מוכן — בחרו שירות';
+    if (LV.st.open && !$('lvImg').src) $('lvImg').src = '/api/live/stream?q=70&_=' + Date.now(); lvBar(); toast('✅ הדפדפן הוחלף'); return true;
+  } catch (e) { $('lvMsg').textContent = '❌ ' + e.message; lvBackends(); return false; }
+}
 function wireLive() {
   if (LV.wired) return; LV.wired = true;
+  lvBackends();
+  $('lvNative').onclick = () => api('/api/live/native', {}).then(r => window.open(r.url, '_blank', 'noopener,noreferrer')).catch(e => toast(e.message));
   const b = p => `<button class="lvp" data-id="${p.id}" title="${p.google ? 'כניסה בדף הרשמי (כולל Google)' : 'כניסה בדף הרשמי'}">${p.icon} ${esc(p.name)}<b class="dot" data-s="unknown"></b></button>`;
   api('/api/providers').then(r => { LV_PROVIDERS = r.providers;
     $('lvTop').innerHTML = LV_PROVIDERS.filter(p => p.cat === 'chat').map(b).join(''); $('lvBot').innerHTML = LV_PROVIDERS.filter(p => p.cat !== 'chat').map(b).join('');

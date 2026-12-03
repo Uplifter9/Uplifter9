@@ -15,7 +15,7 @@ once — no automatic resubmission. Some services' terms forbid automation; that
 """
 import glob, json, os, queue, re, threading, time
 from pathlib import Path
-from . import connections
+from . import connections, browser_backends
 
 ROOT = Path(__file__).resolve().parents[1]
 PROFILE = Path(os.getenv('MV_BROWSER_PROFILE', str(ROOT / 'workspace' / 'browser-profile')))
@@ -75,6 +75,7 @@ class BrowserAgent:
         self.q = queue.Queue(); self.thread = None; self.ctx = None; self.pw = None; self.status_msg = ''
         self.live_pages = []; self.live_size = {'width': 430, 'height': 860}; self.frame_lock = threading.Lock()
         self.agent_page = None; self.agent_service = ''; self.takeover = False; self.chooser = None; self.pending_dl = []; self.downloads = []
+        self.backend = 'local'; self.remote = None; self.browser = None; self.native_live = ''; self.backend_error = ''
 
     def _ensure_thread(self):
         if self.thread and self.thread.is_alive(): return
@@ -103,8 +104,13 @@ class BrowserAgent:
     # ---- inside worker thread ----
     def _context(self, headless=None):
         if self.ctx:
-            try: self.ctx.pages; return self.ctx
-            except Exception: self.ctx = None
+            try:
+                if self.browser is not None and not self.browser.is_connected(): raise RuntimeError('remote session ended')
+                self.ctx.pages; return self.ctx
+            except Exception: self._drop()
+        bid = browser_backends.active()
+        if bid != 'local': return self._connect_remote(bid)
+        self.backend = 'local'
         from playwright.sync_api import sync_playwright
         shown = ensure_display()   # before the Playwright driver starts, so it inherits DISPLAY
         self.pw = self.pw or sync_playwright().start(); PROFILE.mkdir(parents=True, exist_ok=True)
@@ -127,6 +133,66 @@ class BrowserAgent:
         except Exception: pass
         self.ctx.on('page', self._on_new_page)
         return self.ctx
+
+    # ---- hosted / remote browsers over the Chrome DevTools Protocol ----
+    def _connect_remote(self, bid):
+        from playwright.sync_api import sync_playwright
+        self.pw = self.pw or sync_playwright().start()
+        try:
+            sess = browser_backends.start(bid)
+        except Exception as e:
+            self.backend_error = browser_backends.redact(e); raise RuntimeError(self.backend_error) from None
+        try:
+            self.browser = self.pw.chromium.connect_over_cdp(sess['ws'], timeout=45000)
+        except Exception as e:
+            browser_backends.release(sess); self.browser = None
+            self.backend_error = 'החיבור לדפדפן המרוחק נכשל: ' + browser_backends.redact(str(e).splitlines()[0] if str(e) else e)[:200]
+            raise RuntimeError(self.backend_error) from None
+        self.remote = {**sess, 'started': time.time()}; self.backend = bid; self.native_live = sess.get('live') or ''; self.backend_error = ''
+        self.ctx = self.browser.contexts[0] if self.browser.contexts else self.browser.new_context(viewport={'width': 1280, 'height': 860}, accept_downloads=True)
+        self.ctx.on('page', self._on_new_page)
+        return self.ctx
+
+    def _drop(self):
+        """Forget the current browser (and end a hosted session so it stops using quota)."""
+        try:
+            if self.browser is not None: self.browser.close()
+            elif self.ctx is not None: self.ctx.close()
+        except Exception: pass
+        if self.remote: browser_backends.release(self.remote)
+        self.ctx = None; self.browser = None; self.remote = None; self.native_live = ''
+        self.live_pages = []; self.chooser = None; self.pending_dl = []
+
+    def _native_live_url(self):
+        """The provider's own live-view page (interactive), for embedding next to our stream."""
+        if self.backend == 'browserless' and not self.native_live and self.ctx is not None:
+            page = self._live() or (self.ctx.pages[0] if self.ctx.pages else None)
+            if page is not None:
+                try:
+                    cdp = self.ctx.new_cdp_session(page)
+                    self.native_live = cdp.send('Browserless.liveURL', {'timeout': browser_backends.TIMEOUT_MIN * 60_000}).get('liveURL', '')
+                except Exception: pass
+        return self.native_live
+
+    def _backend_state(self):
+        r = self.remote or {}
+        return {'backend': self.backend if self.ctx is not None else browser_backends.active(), 'running': self.ctx is not None,
+                'remote': bool(r), 'started': r.get('started'), 'expires': (r.get('started') or 0) + browser_backends.TIMEOUT_MIN * 60 if r.get('id') else None,
+                'native_live': bool(self.native_live) or self.backend == 'browserless' and self.ctx is not None, 'error': self.backend_error}
+
+    def _switch(self, bid):
+        if self.agent_page is not None: raise RuntimeError('הסוכן עובד בדפדפן עכשיו — חכו שיסיים או קחו שליטה ועצרו אותו')
+        url = ''
+        try:
+            p = self._live(); url = p.url if p is not None and p.url.startswith('https://') else ''
+        except Exception: pass
+        self._drop(); self.backend_error = ''
+        if bid == 'none': return self._backend_state()
+        self._context()
+        if url:
+            try: self._live_open(url, self.live_size['width'], self.live_size['height'])
+            except Exception: pass
+        return self._backend_state()
 
     # ---- live view: a real browser screen streamed to the phone / studio, with taps and typing sent back ----
     def _new_page(self, ctx):
@@ -183,7 +249,7 @@ class BrowserAgent:
 
     def _serve_live(self):
         """While the agent waits on a page, answer the live view (frames, state, user input when the user took control)."""
-        live = (self._live_frame, self._live_state, self._live_input, self._live_take, self._live_accounts, self._live_upload)
+        live = (self._live_frame, self._live_state, self._live_input, self._live_take, self._live_accounts, self._live_upload, self._backend_state, self._native_live_url)
         later = []
         while True:
             try: job = self.q.get_nowait()
@@ -241,7 +307,7 @@ class BrowserAgent:
         self._save_downloads(); vp = page.viewport_size or self.live_size; agent = page is self.agent_page
         return {'open': True, 'url': page.url, 'title': title[:200], 'width': vp['width'], 'height': vp['height'], 'popup': len(self.live_pages) > 1 and not agent,
                 'agent': agent, 'agent_service': self.agent_service if agent else '', 'takeover': self.takeover, 'chooser': bool(self.chooser),
-                'downloads': [d for d in self.downloads if d.get('name')][-5:]}
+                'downloads': [d for d in self.downloads if d.get('name')][-5:], 'backend': self.backend}
 
     def _live_frame(self, quality):
         page = self._live()
@@ -404,10 +470,7 @@ class BrowserAgent:
         raise RuntimeError('הסוכן הגיע למספר הצעדים המרבי בלי תוצאה')
 
     def _close(self):
-        if self.ctx:
-            try: self.ctx.close()
-            except Exception: pass
-        self.ctx = None; return True
+        self._drop(); return True
 
     # ---- public API (any thread) ----
     def connect(self, service): return self.call(self._open_login, service, timeout=120)
@@ -419,6 +482,11 @@ class BrowserAgent:
         u = safe_url(url); width = max(320, min(1600, int(width))); height = max(400, min(1400, int(height)))
         return self.call(self._live_open, u, width, height, timeout=90)
     def live_state(self): return self.call(self._live_state, timeout=20) if self.ctx else {'open': False}
+    def backend_state(self): return self.call(self._backend_state, timeout=20)
+    def switch_backend(self, bid):
+        if bid != 'none': browser_backends.select(bid)
+        return self.call(self._switch, bid, timeout=120)
+    def native_live_url(self): return self.call(self._native_live_url, timeout=40) if self.ctx else ''
     def live_frame(self, quality=62):
         if not self.ctx: return None
         with self.frame_lock: return self.call(self._live_frame, quality, timeout=20)

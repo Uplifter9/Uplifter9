@@ -1,6 +1,8 @@
 # Majestic View 12 — סוכן וידאו בעברית
 
-> **חדש ב-13:** שרת Oracle חינמי שמתקין את עצמו (Chromium + Playwright), חלון עבודה מרכזי שבו רואים את הסוכן עובד ואת התוצר, פיד פעילות, 32 שירותים עם מצב חיבור אמיתי, ו"✋ קח שליטה". ראו `VERSION_13_HE.md`, ‏`CAPABILITIES_HE.md` ו-`cloud/oracle/README_HE.md`.
+> **חדש ב-14:** כל הדפדפנים עם החלפה חיה: המנוע שלכם, Steel, ‏Browserbase, ‏Hyperbrowser, ‏Anchor, ‏Browserless, ‏CDP משלכם ודפדפן הטלפון (גם בלי שרת). מנוע בלי SSH ב-Hugging Face או ב-Codespaces. ראו `VERSION_14_HE.md` ו-`cloud/HOSTED_BROWSERS_HE.md`.
+>
+> **ב-13:** שרת Oracle חינמי שמתקין את עצמו (Chromium + Playwright), חלון עבודה מרכזי שבו רואים את הסוכן עובד ואת התוצר, פיד פעילות, 32 שירותים עם מצב חיבור אמיתי, ו"✋ קח שליטה". ראו `VERSION_13_HE.md`, ‏`CAPABILITIES_HE.md` ו-`cloud/oracle/README_HE.md`.
 >
 > **חדש ב-12.1:** 🌐 דפדפן חי בתוך האפליקציה. לוחצים על שירות, הוא נפתח בין הכפתורים, ומתחברים בו (גם עם Google). המנוע רץ במחשב, ב-Vercel או ב-Oracle. ראו `cloud/LIVE_BROWSER_HE.md`.
 >
