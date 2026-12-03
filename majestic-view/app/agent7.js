@@ -140,7 +140,7 @@ async function loadConn() {
       toast(b.dataset.act === 'test' ? (r.ok ? '✓ החיבור עובד' : 'החיבור נכשל: ' + (r.error || '')) : 'המודל הופעל'); loadConn();
     } catch (e) { toast(e.message); }
   }));
-  renderSvc(document.querySelector('#filters .on').dataset.k); renderSiwc(); renderCli(); renderHealth();
+  renderSvc(document.querySelector('#filters .on').dataset.k); renderSiwc(); renderCli(); renderHealth(); wireLive();
   $('provider').innerHTML = c.services.filter(s => s.kind === 'video' || s.kind === 'image').map(s => `<option value="${s.id}" ${c.video_provider === s.id ? 'selected' : ''}>${esc(s.name)}${Object.values(s.routes).some(Boolean) ? ' ✓' : ''}</option>`).join('');
 }
 function renderSvc(kind) {
@@ -176,6 +176,38 @@ function mcpDialog(id) {
 
 /* ---------- ChatGPT plan (Sign in with ChatGPT) ---------- */
 let siwcPoll = null;
+/* ---------- live browser (studio side; same engine endpoints the phone uses) ---------- */
+const LV_SITES = [['chatgpt','ChatGPT'],['claude','Claude'],['gemini','Gemini'],['grok','Grok'],['deepseek','DeepSeek'],['qwen','Qwen'],['perplexity','Perplexity'],['copilot','Copilot'],['meta','Meta AI'],['minimax_chat','MiniMax'],['abacus','Abacus'],['easemate','EaseMate'],['github_copilot','GitHub']];
+const LV_CREATE = [['veo','Flow / Veo'],['kling','Kling'],['runway','Runway'],['minimax','Hailuo'],['sora','Sora'],['midjourney','Midjourney'],['suno','Suno'],['elevenlabs','ElevenLabs'],['cartesia','Cartesia'],['google','Google 🔐']];
+const LV = { st: { open: false, width: 1024, height: 700 }, wired: false, q: Promise.resolve() };
+function lvSend(ev) { LV.q = LV.q.then(() => api('/api/live/input', ev)).then(s => { LV.st = s; if (s.url) $('lvUrl').value = s.url; }).catch(e => toast(e.message)); }
+function lvPoint(e) { const img = $('lvImg'), r = img.getBoundingClientRect(), st = LV.st, k = Math.min(r.width / st.width, r.height / st.height), w = st.width * k;
+  const x = (e.clientX - r.left - (r.width - w) / 2) / k, y = (e.clientY - r.top) / k; return x >= 0 && y >= 0 && x <= st.width && y <= st.height ? { x: Math.round(x), y: Math.round(y) } : null; }
+async function lvOpen(id, url) {
+  document.querySelectorAll('.lvp').forEach(b => b.classList.toggle('on', b.dataset.id === id)); $('lvMsg').textContent = '⏳ פותח…'; $('lvMsg').hidden = false;
+  try { const scr = $('lvScreen'), w = Math.min(1280, Math.max(800, scr.clientWidth)), h = Math.round(w * scr.clientHeight / scr.clientWidth);
+    LV.st = await api('/api/live/open', id ? { provider: id, width: w, height: h } : { url, width: w, height: h }); $('lvUrl').value = LV.st.url || '';
+    if (!$('lvImg').src) $('lvImg').src = '/api/live/stream?q=70&_=' + Date.now(); $('lvMsg').hidden = true; $('lvScreen').focus();
+  } catch (e) { $('lvMsg').textContent = '❌ ' + e.message; }
+}
+function wireLive() {
+  if (LV.wired) return; LV.wired = true;
+  const b = ([id, n]) => `<button class="lvp" data-id="${id}">${esc(n)}</button>`;
+  $('lvTop').innerHTML = LV_SITES.map(b).join(''); $('lvBot').innerHTML = LV_CREATE.map(b).join('');
+  document.querySelectorAll('.lvp').forEach(x => x.onclick = () => lvOpen(x.dataset.id));
+  const img = $('lvImg'), scr = $('lvScreen');
+  img.onerror = () => { if (LV.st.open) setTimeout(() => img.src = '/api/live/stream?q=70&_=' + Date.now(), 1500); };
+  scr.addEventListener('click', e => { const p = lvPoint(e); if (p && LV.st.open) { scr.focus(); lvSend({ type: 'click', ...p }); } });
+  scr.addEventListener('wheel', e => { if (!LV.st.open) return; e.preventDefault(); const p = lvPoint(e) || { x: 50, y: 50 }; lvSend({ type: 'scroll', ...p, dy: Math.round(e.deltaY) }); }, { passive: false });
+  scr.addEventListener('keydown', e => { if (!LV.st.open || e.ctrlKey || e.metaKey) return;
+    if (e.key.length === 1) { e.preventDefault(); lvSend({ type: 'type', text: e.key }); }
+    else if (['Enter','Backspace','Tab','Escape','ArrowUp','ArrowDown','ArrowLeft','ArrowRight','Delete','Home','End','PageUp','PageDown'].includes(e.key)) { e.preventDefault(); lvSend({ type: 'key', key: e.key }); } });
+  scr.addEventListener('paste', e => { const t = e.clipboardData.getData('text'); if (t) { e.preventDefault(); lvSend({ type: 'type', text: t }); } });
+  $('lvType').addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); const v = $('lvType').value; $('lvType').value = ''; if (v) lvSend({ type: 'type', text: v }); lvSend({ type: 'key', key: 'Enter' }); } });
+  $('lvBack').onclick = () => LV.st.open && lvSend({ type: 'back' }); $('lvReload').onclick = () => LV.st.open && lvSend({ type: 'reload' });
+  $('lvUrl').addEventListener('keydown', e => { if (e.key === 'Enter') { const u = $('lvUrl').value.trim(); if (u) lvOpen(null, /^https?:\/\//.test(u) ? u : 'https://' + u); } });
+  api('/api/live/state', {}).then(s => { LV.st = s; if (s.open) { $('lvUrl').value = s.url; img.src = '/api/live/stream?q=70&_=' + Date.now(); $('lvMsg').hidden = true; } }).catch(() => { });
+}
 async function renderHealth() {
   let h; try { h = await api('/api/engine/health'); } catch (e) { $('healthCard').innerHTML = `<div class="warn block">${esc(e.message)}</div>`; return; }
   const req = ['ffmpeg', 'ffprobe', 'pillow'];

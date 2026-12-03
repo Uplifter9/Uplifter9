@@ -144,3 +144,14 @@ dialog::backdrop{background:rgba(0,0,0,.6)}
 .siwc-btn{background:#000;color:#fff;border:1px solid rgba(255,255,255,.35);padding:10px 18px;font-weight:700;border-radius:999px}.siwc-btn::before{content:'◎ ';}
 .btn:disabled{opacity:.45;cursor:not-allowed}
 .card.manual textarea{color:var(--ink);font:inherit;font-size:13px}
+
+.live{display:flex;flex-direction:column;gap:10px}
+.lvrow{display:flex;flex-wrap:wrap;gap:6px;justify-content:center}
+.lvp{padding:7px 12px;border-radius:999px;border:1px solid var(--line);background:rgba(255,255,255,.06);color:inherit;font:inherit;font-size:13px;cursor:pointer;transition:.15s}
+.lvp:hover{border-color:rgba(167,139,250,.7)}.lvp.on{background:linear-gradient(120deg,rgba(124,77,255,.5),rgba(0,200,255,.3));border-color:transparent}
+.lvbar{display:flex;gap:6px}.lvbar input{flex:1;min-width:0;border:1px solid var(--line);border-radius:12px;padding:9px 12px;background:rgba(10,10,30,.6);color:inherit;font:inherit}
+.lvscreen{position:relative;height:min(72vh,760px);border-radius:18px;overflow:hidden;border:1px solid rgba(255,255,255,.16);background:radial-gradient(circle at 50% 30%,rgba(124,77,255,.22),rgba(0,0,0,.6));outline:none;cursor:pointer}
+.lvscreen:focus{border-color:rgba(0,200,255,.6)}
+.lvscreen img{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;object-position:top center;user-select:none}
+.lvmsg{position:absolute;inset:0;display:grid;place-items:center;color:#dfe2ff;text-align:center;padding:20px;background:rgba(8,8,26,.84);backdrop-filter:blur(3px)}
+.lvmsg[hidden]{display:none}

@@ -1,0 +1,6 @@
+android/
+dist/
+workspace/
+**/__pycache__/
+cloud/vercel/node_modules/
+providers/secrets*.json

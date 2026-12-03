@@ -50,7 +50,7 @@ public class MainActivity extends Activity {
     static final java.util.List<String> SITES = Arrays.asList("suno.com", "www.meta.ai", "labs.google", "klingai.com", "grok.com", "app.runwayml.com", "hailuoai.video",
         "www.midjourney.com", "sora.com", "elevenlabs.io", "play.cartesia.ai", "www.pexels.com", "chatgpt.com", "claude.ai", "gemini.google.com", "aistudio.google.com",
         "console.anthropic.com", "platform.openai.com", "console.x.ai", "openrouter.ai", "www.perplexity.ai", "chat.deepseek.com",
-        "chat.qwen.ai", "chat.minimax.io", "chatllm.abacus.ai", "www.easemate.ai", "copilot.microsoft.com", "github.com", "klingai.com", "app.klingai.com");
+        "chat.qwen.ai", "chat.minimax.io", "accounts.google.com", "chatllm.abacus.ai", "www.easemate.ai", "copilot.microsoft.com", "github.com", "klingai.com", "app.klingai.com");
 
     void callback(String id, JSONObject result) {
         if (id == null) return;
@@ -78,7 +78,7 @@ public class MainActivity extends Activity {
         }
         @JavascriptInterface public void siwcStart(String cb) {
             if (!allowed()) return;
-            async(cb, () -> { String url = siwc.start(); runOnUiThread(() -> startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(url)))); return "opened"; });
+            async(cb, () -> { String url = siwc.start(); runOnUiThread(() -> openInBrowser(Uri.parse(url))); return "opened"; });
         }
         @JavascriptInterface public void siwcModels(String cb) { if (allowed()) async(cb, () -> siwc.models().toString()); }
         @JavascriptInterface public void siwcSetModel(String slug) { if (allowed() && slug != null && slug.matches("[A-Za-z0-9._:-]{1,80}")) { siwc.setModel(slug); store.put("brain", "chatgpt"); } }
@@ -143,7 +143,7 @@ public class MainActivity extends Activity {
             if (!allowed() || url == null) return; final Uri u = Uri.parse(url);
             String host = u.getHost() == null ? "" : u.getHost().toLowerCase(Locale.ROOT);
             if (!"https".equals(u.getScheme()) || !SITES.contains(host)) return;
-            runOnUiThread(() -> { try { startActivity(new Intent(Intent.ACTION_VIEW, u)); } catch (Exception e) { Toast.makeText(MainActivity.this, "אין דפדפן זמין", Toast.LENGTH_LONG).show(); } });
+            runOnUiThread(() -> { try { openInBrowser(u); } catch (Exception e) { Toast.makeText(MainActivity.this, "אין דפדפן זמין", Toast.LENGTH_LONG).show(); } });
         }
         @JavascriptInterface public void save(String b64, String mime, String name) {
             if (!allowed() || b64 == null || b64.isEmpty() || b64.length() > MAX_EXPORT_B64) { runOnUiThread(() -> Toast.makeText(MainActivity.this, "ייצוא נדחה", Toast.LENGTH_LONG).show()); return; }
@@ -183,10 +183,55 @@ public class MainActivity extends Activity {
                 return SiwcCore.read(c.getInputStream());
             });
         }
+        /** Calls the paired engine (live browser + health only). The token is added here and never reaches the page. */
+        @JavascriptInterface public void engineCall(String cb, String method, String path, String body) {
+            if (!allowed()) return;
+            async(cb, () -> {
+                if (path == null || !path.matches("/api/(live/(open|input|state|ticket)|engine/health)")) throw new Exception("נתיב לא מורשה");
+                Uri u = safeServer(store.get("server")); String tok = store.get("server_token");
+                if (u == null || tok == null) throw new Exception("לא חובר מנוע — לשונית עוד ← חיבור מנוע");
+                java.net.HttpURLConnection c = (java.net.HttpURLConnection) new java.net.URL(u.buildUpon().path(path).build().toString()).openConnection();
+                c.setInstanceFollowRedirects(false); c.setConnectTimeout(10000); c.setReadTimeout(95000);
+                c.setRequestProperty("Authorization", "Bearer " + tok);
+                if ("POST".equals(method)) {
+                    byte[] data = (body == null ? "{}" : body).getBytes(StandardCharsets.UTF_8);
+                    if (data.length > 8192) throw new Exception("בקשה גדולה מדי");
+                    c.setRequestMethod("POST"); c.setDoOutput(true); c.setRequestProperty("Content-Type", "application/json"); c.getOutputStream().write(data);
+                }
+                int code = c.getResponseCode();
+                String txt = SiwcCore.read(code < 400 ? c.getInputStream() : c.getErrorStream());
+                if (code == 403) throw new Exception("המנוע דחה את החיבור: בדקו את אסימון הצימוד");
+                if (code >= 400) { String m = txt; try { m = new JSONObject(txt).optString("error", txt); } catch (Exception ignored) {} throw new Exception(m.length() > 300 ? m.substring(0, 300) : m); }
+                return txt;
+            });
+        }
         @JavascriptInterface public boolean hasServerToken() { return allowed() && store.get("server_token") != null; }
         @JavascriptInterface public String savedServer() { return allowed() && store.get("server") != null ? store.get("server") : ""; }
         @JavascriptInterface public void openFreeRender() { if (allowed()) runOnUiThread(() -> web.loadUrl("file:///android_asset/free.html")); }
         @JavascriptInterface public void openAgent() { if (allowed()) runOnUiThread(() -> web.loadUrl("file:///android_asset/agent.html")); }
+    }
+
+    /** Open a page in the phone's web browser itself, not in an installed app that claims the link
+     *  (e.g. chatgpt.com would otherwise jump into the ChatGPT app). Prefers Chrome, then the default browser. */
+    void openInBrowser(Uri u) {
+        Intent i = new Intent(Intent.ACTION_VIEW, u).addCategory(Intent.CATEGORY_BROWSABLE);
+        String pkg = browserPackage();
+        if (pkg != null) i.setPackage(pkg);
+        try { startActivity(i); }
+        catch (Exception e) { i.setPackage(null); startActivity(i); }
+    }
+    String browserPackage() {
+        PackageManager pm = getPackageManager();
+        // An address no app claims resolves only to real browsers.
+        Intent probe = new Intent(Intent.ACTION_VIEW, Uri.parse("https://browser-check.invalid/")).addCategory(Intent.CATEGORY_BROWSABLE);
+        java.util.List<android.content.pm.ResolveInfo> all = pm.queryIntentActivities(probe, PackageManager.MATCH_ALL);
+        java.util.List<String> pkgs = new ArrayList<>();
+        for (android.content.pm.ResolveInfo r : all) if (r.activityInfo != null) pkgs.add(r.activityInfo.packageName);
+        android.content.pm.ResolveInfo def = pm.resolveActivity(probe, PackageManager.MATCH_DEFAULT_ONLY);
+        if (def != null && def.activityInfo != null && pkgs.contains(def.activityInfo.packageName)) return def.activityInfo.packageName;
+        for (String pref : new String[]{"com.android.chrome", "com.chrome.beta", "org.mozilla.firefox", "com.microsoft.emmx", "com.brave.browser", "com.sec.android.app.sbrowser"})
+            if (pkgs.contains(pref)) return pref;
+        return pkgs.isEmpty() ? null : pkgs.get(0);
     }
 
     static Uri safeServer(String url) {
@@ -222,7 +267,7 @@ public class MainActivity extends Activity {
             @Override public boolean shouldOverrideUrlLoading(WebView v, WebResourceRequest r) {
                 Uri u = r.getUrl(); if (sameOrigin(u)) return false;
                 if ("file".equals(u.getScheme()) && u.toString().startsWith("file:///android_asset/") && localPage) return false;
-                if ("https".equals(u.getScheme())) { try { startActivity(new Intent(Intent.ACTION_VIEW, u)); } catch (Exception ignored) {} }
+                if ("https".equals(u.getScheme())) { try { openInBrowser(u); } catch (Exception ignored) {} }
                 return true;
             }
         });
@@ -243,7 +288,7 @@ public class MainActivity extends Activity {
             }
         });
         web.setDownloadListener((url, ua, disposition, mime, length) -> {
-            try { Uri u = Uri.parse(url); if (!sameOrigin(u)) { Toast.makeText(this, "ייצוא מקומי: השתמשו בכפתור השמירה", Toast.LENGTH_LONG).show(); return; } startActivity(new Intent(Intent.ACTION_VIEW, u)); }
+            try { Uri u = Uri.parse(url); if (!sameOrigin(u)) { Toast.makeText(this, "ייצוא מקומי: השתמשו בכפתור השמירה", Toast.LENGTH_LONG).show(); return; } openInBrowser(u); }
             catch (Exception e) { Toast.makeText(this, "פתחו בדפדפן להורדה", Toast.LENGTH_LONG).show(); }
         });
         loadLocal("agent.html");

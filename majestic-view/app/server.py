@@ -228,12 +228,34 @@ def web_video_task(jid,p):
         status(jid,state='done',progress=100,lab_files=['agent.mp4'],upload_id=uid,asset_kind='video',provenance=prov)
     except Exception as e:status(jid,state='error',error=str(e)[:300])
 
+# ---- live browser: short-lived view tickets (so an <img> MJPEG stream / no-cors input can authenticate) ----
+LIVE_TICKETS={}; LIVE_LOCK=threading.Lock()
+def live_ticket():
+    import time as _t
+    t=secrets.token_hex(24)
+    with LIVE_LOCK:
+        now=_t.time()
+        for k in [k for k,v in LIVE_TICKETS.items() if v<now]:LIVE_TICKETS.pop(k,None)
+        LIVE_TICKETS[t]=now+20*60
+    return t
+def live_ticket_ok(t):
+    import time as _t
+    with LIVE_LOCK:return isinstance(t,str) and len(t)==48 and LIVE_TICKETS.get(t,0)>_t.time()
+LIVE_SITES={'chatgpt':'https://chatgpt.com/','claude':'https://claude.ai/','gemini':'https://gemini.google.com/','grok':'https://grok.com/','deepseek':'https://chat.deepseek.com/','qwen':'https://chat.qwen.ai/',
+ 'minimax_chat':'https://chat.minimax.io/','perplexity':'https://www.perplexity.ai/','copilot':'https://copilot.microsoft.com/','github_copilot':'https://github.com/copilot','meta':'https://www.meta.ai/','abacus':'https://chatllm.abacus.ai/',
+ 'easemate':'https://www.easemate.ai/','veo':'https://labs.google/fx/tools/flow','kling':'https://klingai.com/','runway':'https://app.runwayml.com/','minimax':'https://hailuoai.video/','sora':'https://sora.com/','midjourney':'https://www.midjourney.com/',
+ 'suno':'https://suno.com/create','elevenlabs':'https://elevenlabs.io/app','cartesia':'https://play.cartesia.ai/','google':'https://accounts.google.com/'}
+
 class Handler(BaseHTTPRequestHandler):
     def send_bytes(self,data,typ='application/json',code=200):
         self.send_response(code);self.send_header('Content-Type',typ);self.send_header('Content-Length',str(len(data)));self.send_header('Cache-Control','no-store');self.end_headers();self.wfile.write(data)
     def j(self,data,code=200):self.send_bytes(json.dumps(data,ensure_ascii=False).encode(),'application/json; charset=utf-8',code)
     def is_loopback_host(self):
-        return self.headers.get('Host','').rsplit(':',1)[0].strip('[]') in ('localhost','127.0.0.1','::1')
+        # Local trust needs all three: a loopback Host header, a loopback TCP peer, and no proxy headers
+        # (Tailscale Serve / cloud proxies connect from 127.0.0.1 but add X-Forwarded-For / Tailscale-*).
+        if self.headers.get('Host','').rsplit(':',1)[0].strip('[]') not in ('localhost','127.0.0.1','::1'):return False
+        if self.client_address and self.client_address[0] not in ('127.0.0.1','::1','::ffff:127.0.0.1'):return False
+        return not any(k.lower().startswith(('x-forwarded','forwarded','tailscale-','x-real-ip','cf-connecting','x-vercel')) for k in self.headers.keys())
     def paired_proxy(self):
         """בקשה שהגיעה דרך שרת HTTPS פרטי (Tailscale Serve) לשם המארח המוגדר, עם אסימון צימוד חזק."""
         extra=os.getenv('MV_TRUSTED_PROXY_HOST',''); token=os.getenv('MV_REMOTE_TOKEN','')
@@ -259,6 +281,35 @@ input,button{{box-sizing:border-box;width:100%;padding:14px;margin:8px 0;font:in
 <main><h1>✦ Majestic View</h1><p>כניסה פרטית למנוע במחשב שלך. הזינו את אסימון הצימוד שהודפס במחשב (הקובץ ‎~/.majestic-view/pairing-token‎).</p>{msg}
 <form method=post action=/pair><input name=token type=password required autocomplete=off aria-label='אסימון צימוד' placeholder='אסימון צימוד'><button>התחברות</button></form><p style='font-size:13px'>החיבור נשמר 12 שעות במכשיר הזה בלבד.</p></main></html>"""
         self.send_bytes(html.encode(),'text/html; charset=utf-8',403 if error else 200)
+    def live_stream(self,mjpeg,q):
+        import time as _t
+        quality=max(30,min(85,int(q.get('q',['62'])[0] or 62)))
+        if not mjpeg:
+            f=BROWSER.live_frame(quality)
+            return self.send_bytes(f,'image/jpeg') if f else self.j({'error':'הדפדפן החי לא פתוח'},404)
+        self.send_response(200);self.send_header('Content-Type','multipart/x-mixed-replace; boundary=mvframe');self.send_header('Cache-Control','no-store');self.send_header('X-Accel-Buffering','no');self.end_headers()
+        last=None;end=_t.time()+30*60;idle=0
+        try:
+            while _t.time()<end:
+                t0=_t.time();f=BROWSER.live_frame(quality)
+                if f and f!=last:
+                    self.wfile.write(b'--mvframe\r\nContent-Type: image/jpeg\r\nContent-Length: '+str(len(f)).encode()+b'\r\n\r\n'+f+b'\r\n');self.wfile.flush();last=f;idle=0
+                else:idle+=1
+                _t.sleep(max(0.04,(0.12 if idle<20 else 0.5)-(_t.time()-t0)))
+        except (BrokenPipeError,ConnectionResetError,OSError):pass
+    def live_post(self,path,length):
+        q=parse_qs(urlsplit(self.path).query)
+        if not (self.local() or (path=='/api/live/input' and live_ticket_ok(q.get('t',[''])[0]))):return self.j({'error':'נדרש חיבור מאושר'},403)
+        if length>8192:raise ValueError('בקשה גדולה מדי')
+        b=json.loads(self.rfile.read(length) or b'{}')
+        if path=='/api/live/ticket':return self.j({'ticket':live_ticket(),'expires_in':1200})
+        if path=='/api/live/state':return self.j(BROWSER.live_state())
+        if path=='/api/live/open':
+            url=LIVE_SITES.get(b.get('provider')) or b.get('url')
+            if not browser_installed():raise RuntimeError('הדפדפן האוטונומי לא מותקן במנוע: pip install playwright ואז python -m playwright install chromium')
+            return self.j(BROWSER.live_open(url,b.get('width',430),b.get('height',860)))
+        if path=='/api/live/input':return self.j(BROWSER.live_input(b))
+        return self.j({'error':'Not found'},404)
     def pair(self):
         extra=os.getenv('MV_TRUSTED_PROXY_HOST','')
         # Origin 'null' = the Android app's one-time WebView form post; the token itself is still required.
@@ -273,6 +324,10 @@ input,button{{box-sizing:border-box;width:100%;padding:14px;margin:8px 0;font:in
     def do_GET(self):
         path=urlsplit(self.path).path
         if path=='/fonts/Rubik-Variable.ttf':return self.send_bytes((ROOT/'studio/fonts/Rubik-Variable.ttf').read_bytes(),'font/ttf')
+        if path in ('/api/live/stream','/api/live/frame'):
+            q=parse_qs(urlsplit(self.path).query)
+            if not (self.local() or live_ticket_ok(q.get('t',[''])[0])):return self.j({'error':'נדרש כרטיס צפייה'},403)
+            return self.live_stream(path.endswith('stream'),q)
         if not self.local():
             if self.paired_proxy() and not path.startswith('/api/'):return self.pairing_page()
             return self.j({'error':'Local origin required'},403)
@@ -333,9 +388,13 @@ input,button{{box-sizing:border-box;width:100%;padding:14px;margin:8px 0;font:in
         return self.j({'error':'Not found'},404)
     def do_POST(self):
         if urlsplit(self.path).path=='/pair':return self.pair()
+        if urlsplit(self.path).path=='/api/live/input' and live_ticket_ok(parse_qs(urlsplit(self.path).query).get('t',[''])[0]):
+            try:return self.live_post('/api/live/input',int(self.headers.get('Content-Length',0)))
+            except Exception as e:return self.j({'error':str(e)[:300]},400)
         if not self.local():return self.j({'error':'Local origin required'},403)
         try:
             length=int(self.headers.get('Content-Length',0));path=urlsplit(self.path).path
+            if path.startswith('/api/live/'):return self.live_post(path,length)
             if path in ('/api/web-video/inspect','/api/web-video/download'):
                 if length>4096:raise ValueError('בקשה גדולה מדי')
                 b=json.loads(self.rfile.read(length) or b'{}');info=web_video.identify(b.get('url'))
@@ -558,4 +617,6 @@ input,button{{box-sizing:border-box;width:100%;padding:14px;margin:8px 0;font:in
             jid=uuid.uuid4().hex;(WORK/jid).mkdir(); jobs[jid]={'id':jid,'title':p['topic'],'state':'queued','progress':0,'decisions':decisions};status(jid);threading.Thread(target=run_job,args=(jid,p),daemon=True).start();return self.j(jobs[jid],202)
         except Exception as e:return self.j({'error':str(e)[:400]},400)
 if __name__=='__main__':
-    port=int(os.getenv('MV_PORT','8790'));print(f'Majestic View: http://127.0.0.1:{port}',flush=True);ThreadingHTTPServer(('127.0.0.1',port),Handler).serve_forever()
+    port=int(os.getenv('MV_PORT','8790'));host=os.getenv('MV_HOST','127.0.0.1')
+    if host not in ('127.0.0.1','localhost','::1') and len(os.getenv('MV_REMOTE_TOKEN',''))<32:raise SystemExit('MV_HOST חיצוני דורש MV_REMOTE_TOKEN באורך 32+ ו-MV_TRUSTED_PROXY_HOST')
+    print(f'Majestic View: http://127.0.0.1:{port}',flush=True);ThreadingHTTPServer((host,port),Handler).serve_forever()

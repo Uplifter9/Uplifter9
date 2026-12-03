@@ -73,6 +73,16 @@
     <p class="sub">מחברים פעם אחת — זה נשמר. מפתחות נשמרים רק במחשב שלכם (providers/secrets.local.json) ואינם נשלחים לדפדפן.</p>
 
     <section class="block">
+      <h3>🌐 דפדפן הסוכן <small>בחרו שירות — הוא נפתח כאן, בדפדפן האמיתי של האולפן. מתחברים פעם אחת (גם עם Google) והסוכן משתמש בחשבון</small></h3>
+      <div class="live">
+        <div class="lvrow" id="lvTop"></div>
+        <div class="lvbar"><button class="btn sec" id="lvBack" title="אחורה">→</button><button class="btn sec" id="lvReload" title="רענון">⟳</button><input id="lvUrl" dir="ltr" placeholder="https://..."><input id="lvType" placeholder="⌨️ הקלדה לדפדפן (או פשוט הקלידו כשהעכבר על המסך)"></div>
+        <div class="lvscreen" id="lvScreen" tabindex="0"><img id="lvImg" alt=""><div class="lvmsg" id="lvMsg">בחרו שירות למעלה או למטה</div></div>
+        <div class="lvrow" id="lvBot"></div>
+      </div>
+    </section>
+
+    <section class="block">
       <h3>🩺 תקינות המנוע <small>בדיקה מקומית, בלי רשת ובלי חשיפת סודות</small></h3>
       <div class="card" id="healthCard"><p class="sub">בודק…</p></div>
     </section>

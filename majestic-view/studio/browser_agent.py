@@ -43,22 +43,48 @@ def chromium_path():
     found = glob.glob('/opt/pw-browsers/chromium-*/chrome-linux*/chrome')
     return found[0] if found else None
 
+_XVFB = None
 def has_display():
     import sys
     return sys.platform in ('darwin', 'win32') or bool(os.getenv('DISPLAY') or os.getenv('WAYLAND_DISPLAY'))
+
+def ensure_display():
+    """On a Linux server without a screen, start a private virtual display (Xvfb) so Chromium runs as a real
+    windowed browser. Google and other sign-in pages trust a windowed browser much more than a headless one."""
+    global _XVFB
+    import shutil, subprocess, sys
+    if has_display() or sys.platform != 'linux' or not shutil.which('Xvfb') or os.getenv('MV_NO_XVFB'): return has_display()
+    for n in range(99, 110):
+        if Path(f'/tmp/.X11-unix/X{n}').exists(): continue
+        _XVFB = subprocess.Popen(['Xvfb', f':{n}', '-screen', '0', '1440x1000x24', '-nolisten', 'tcp'], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        for _ in range(50):
+            if Path(f'/tmp/.X11-unix/X{n}').exists(): os.environ['DISPLAY'] = f':{n}'; return True
+            time.sleep(0.1)
+        _XVFB.kill(); _XVFB = None
+    return has_display()
+
+PRIVATE_HOST = re.compile(r'^(localhost|.*\.local|.*\.internal|127\.\d+\.\d+\.\d+|10\.\d+\.\d+\.\d+|192\.168\.\d+\.\d+|172\.(1[6-9]|2\d|3[01])\.\d+\.\d+|169\.254\.\d+\.\d+|0\.0\.0\.0|\[?::1\]?|100\.(6[4-9]|[7-9]\d|1[01]\d|12[0-7])\.\d+\.\d+|.*\.ts\.net|metadata\.google\.internal)$', re.I)
 
 class BrowserAgent:
     """One worker thread owns Playwright (it is not thread-safe); callers submit jobs and wait."""
     def __init__(self):
         self.q = queue.Queue(); self.thread = None; self.ctx = None; self.pw = None; self.status_msg = ''
+        self.live_pages = []; self.live_size = {'width': 430, 'height': 860}; self.frame_lock = threading.Lock()
 
     def _ensure_thread(self):
         if self.thread and self.thread.is_alive(): return
         self.thread = threading.Thread(target=self._loop, daemon=True); self.thread.start()
 
+    def _pump(self):
+        # Playwright's sync API only dispatches events (new windows, closes) while a call is running
+        try:
+            if self.ctx and self.live_pages and not self.live_pages[0].is_closed(): self.live_pages[0].wait_for_timeout(1)
+        except Exception: pass
+
     def _loop(self):
         while True:
-            fn, args, box, done = self.q.get()
+            try: fn, args, box, done = self.q.get(timeout=0.25)
+            except queue.Empty: self._pump(); continue
             try: box['result'] = fn(*args)
             except BaseException as e: box['error'] = e
             done.set()
@@ -75,15 +101,117 @@ class BrowserAgent:
             try: self.ctx.pages; return self.ctx
             except Exception: self.ctx = None
         from playwright.sync_api import sync_playwright
+        shown = ensure_display()   # before the Playwright driver starts, so it inherits DISPLAY
         self.pw = self.pw or sync_playwright().start(); PROFILE.mkdir(parents=True, exist_ok=True)
-        headless = (not has_display()) if headless is None else headless
-        opts = dict(headless=headless, accept_downloads=True, viewport={'width': 1280, 'height': 860}, locale='he-IL')
+        if headless is None: headless = not shown
+        opts = dict(headless=headless, accept_downloads=True, viewport={'width': 1280, 'height': 860}, locale='he-IL',
+                    ignore_default_args=['--enable-automation'], args=['--disable-blink-features=AutomationControlled', '--no-first-run', '--no-default-browser-check'])
+        if not headless and os.getenv('DISPLAY'): opts['env'] = {**os.environ, 'DISPLAY': os.environ['DISPLAY']}
+        proxy = os.getenv('MV_BROWSER_PROXY') or os.getenv('HTTPS_PROXY') or os.getenv('https_proxy')
+        if proxy:
+            bypass = ['localhost', '127.0.0.1', '::1'] + [h.strip() for h in (os.getenv('NO_PROXY') or os.getenv('no_proxy') or '').split(',') if h.strip() and '/' not in h]
+            opts['proxy'] = {'server': proxy, 'bypass': ','.join(dict.fromkeys(bypass))}
         if os.getenv('MV_BROWSER_CHANNEL'): opts['channel'] = os.environ['MV_BROWSER_CHANNEL']  # e.g. "chrome" for the installed Google Chrome
         elif chromium_path(): opts['executable_path'] = chromium_path()
-        self.ctx = self.pw.chromium.launch_persistent_context(str(PROFILE), **opts); return self.ctx
+        self.ctx = self.pw.chromium.launch_persistent_context(str(PROFILE), **opts)
+        try:   # headless Chromium announces itself as "HeadlessChrome"; present the normal Chrome user agent instead
+            ua = self.ctx.pages[0].evaluate('navigator.userAgent') if self.ctx.pages else ''
+            if 'Headless' in ua:
+                self.ctx.close(); opts['user_agent'] = ua.replace('HeadlessChrome', 'Chrome')
+                self.ctx = self.pw.chromium.launch_persistent_context(str(PROFILE), **opts)
+        except Exception: pass
+        self.ctx.on('page', self._on_new_page)
+        return self.ctx
+
+    # ---- live view: a real browser screen streamed to the phone / studio, with taps and typing sent back ----
+    def _new_page(self, ctx):
+        self._own_page = True
+        try: return ctx.new_page()
+        finally: self._own_page = False
+
+    def _on_new_page(self, page):
+        # any window opened from the live pane (window.open or target=_blank, with or without opener)
+        if getattr(self, '_own_page', False) or page in self.live_pages or not self._live(): return
+        self._on_popup(page)
+
+    def _on_popup(self, page):
+        if page in self.live_pages: return
+        # sign-in popups (e.g. "Continue with Google") open as new windows: show them in the live pane while open
+        try:
+            page.set_viewport_size(self.live_size); self._guard(page); self.live_pages.append(page)
+        except Exception: pass
+
+    def _guard(self, page):
+        def route(r):
+            from urllib.parse import urlsplit
+            host = urlsplit(r.request.url).hostname or ''
+            if r.request.url.startswith(('http:', 'https:', 'ws:', 'wss:')) and PRIVATE_HOST.match(host): return r.abort()
+            if r.request.url.startswith(('file:', 'chrome:', 'view-source:')): return r.abort()
+            return r.fallback()
+        try: page.route('**/*', route)
+        except Exception: pass
+
+    def _live(self):
+        self._pump()
+        self.live_pages = [p for p in self.live_pages if not p.is_closed()]
+        return self.live_pages[-1] if self.live_pages else None
+
+    def _live_open(self, url, width, height):
+        self.live_size = {'width': int(width), 'height': int(height)}
+        ctx = self._context(); page = self._live()
+        if page is None:
+            page = self._new_page(ctx); self._guard(page); self.live_pages = [page]
+        else:
+            for extra in self.live_pages[1:]:
+                try: extra.close()
+                except Exception: pass
+            self.live_pages = [self.live_pages[0]]
+        page.set_viewport_size(self.live_size)
+        try: page.goto(url, wait_until='commit', timeout=45000)
+        except Exception as e:
+            if 'ERR_ABORTED' not in str(e) and 'Timeout' not in str(e): raise
+        return self._live_state()
+
+    def _live_state(self):
+        page = self._live()
+        if not page: return {'open': False}
+        try: title = page.title()
+        except Exception: title = ''
+        return {'open': True, 'url': page.url, 'title': title[:200], 'width': self.live_size['width'], 'height': self.live_size['height'], 'popup': len(self.live_pages) > 1}
+
+    def _live_frame(self, quality):
+        page = self._live()
+        if not page: return None
+        try: return page.screenshot(type='jpeg', quality=int(quality), timeout=8000, animations='allow', caret='initial')
+        except Exception: return None
+
+    def _live_input(self, ev):
+        page = self._live()
+        if not page: raise RuntimeError('הדפדפן החי לא פתוח')
+        t = ev.get('type')
+        if t == 'click':
+            page.mouse.click(float(ev['x']), float(ev['y']))
+        elif t == 'scroll':
+            page.mouse.move(float(ev.get('x', 10)), float(ev.get('y', 10))); page.mouse.wheel(0, max(-3000, min(3000, float(ev.get('dy', 0)))))
+        elif t == 'type':
+            text = str(ev.get('text', ''))[:2000]
+            if text: page.keyboard.insert_text(text)
+        elif t == 'key':
+            key = str(ev.get('key', ''))
+            if key not in ('Enter', 'Backspace', 'Tab', 'Escape', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Delete', 'Home', 'End', 'PageUp', 'PageDown'): raise ValueError('מקש לא נתמך')
+            page.keyboard.press(key)
+        elif t == 'back':
+            if len(self.live_pages) > 1: page.close()
+            else: page.go_back(wait_until='commit', timeout=20000)
+        elif t == 'reload': page.reload(wait_until='commit', timeout=30000)
+        elif t == 'nav': return self._live_open(ev['url'], self.live_size['width'], self.live_size['height'])
+        else: raise ValueError('פעולה לא נתמכת')
+        cur = self._live()
+        if cur: cur.wait_for_timeout(120)
+        return self._live_state()
 
     def _open_login(self, service):
-        s = connections.SERVICES[service]; ctx = self._context(); page = ctx.new_page(); page.goto(s.get('login') or s['site'], wait_until='domcontentloaded', timeout=60000)
+        s = connections.SERVICES[service]; ctx = self._context(); page = self._new_page(ctx); page.goto(s.get('login') or s['site'], wait_until='domcontentloaded', timeout=60000)
         try: page.bring_to_front()
         except Exception: pass
         connections.set_service(service, browser_opened=time.time())
@@ -92,7 +220,7 @@ class BrowserAgent:
     def _check(self, service):
         s = connections.SERVICES[service]; ctx = self._context(); domain = s.get('domain', '')
         cookies = [c for c in ctx.cookies() if domain and domain in c.get('domain', '')]
-        page = ctx.new_page()
+        page = self._new_page(ctx)
         try:
             page.goto(s.get('create') or s['site'], wait_until='domcontentloaded', timeout=60000); page.wait_for_timeout(2500)
             snap = page.evaluate(SNAPSHOT_JS)
@@ -103,7 +231,7 @@ class BrowserAgent:
         return {'connected': connected, 'cookies': len(cookies), 'logged_out_button': logged_out}
 
     def _generate(self, service, prompt, out_path, kind, max_wait, use_llm):
-        s = connections.SERVICES[service]; ctx = self._context(); page = ctx.new_page(); log = []
+        s = connections.SERVICES[service]; ctx = self._context(); page = self._new_page(ctx); log = []
         try:
             page.goto(s.get('create') or s['site'], wait_until='domcontentloaded', timeout=60000); page.wait_for_timeout(2500)
             before = {m['src'] for m in page.evaluate(SNAPSHOT_JS)['media']}
@@ -217,10 +345,29 @@ class BrowserAgent:
     def generate(self, service, prompt, out_path, kind='video', max_wait=900, use_llm=True):
         return self.call(self._generate, service, prompt, out_path, kind, max_wait, use_llm, timeout=max_wait + 300)
     def close(self): return self.call(self._close, timeout=30)
+    def live_open(self, url, width=430, height=860):
+        u = safe_url(url); width = max(320, min(1600, int(width))); height = max(400, min(1400, int(height)))
+        return self.call(self._live_open, u, width, height, timeout=90)
+    def live_state(self): return self.call(self._live_state, timeout=20) if self.ctx else {'open': False}
+    def live_frame(self, quality=62):
+        if not self.ctx: return None
+        with self.frame_lock: return self.call(self._live_frame, quality, timeout=20)
+    def live_input(self, ev):
+        if ev.get('type') == 'nav': ev = {**ev, 'url': safe_url(ev.get('url'))}
+        return self.call(self._live_input, ev, timeout=40)
 
     def status(self):
         st = connections.get().get('services', {})
         return {sid: {'connected': bool(v.get('browser_connected')), 'checked': v.get('browser_checked')} for sid, v in st.items()}
+
+def safe_url(url):
+    from urllib.parse import urlsplit
+    url = str(url or '').strip()
+    if url and '://' not in url: url = 'https://' + url
+    u = urlsplit(url)
+    if u.scheme != 'https' or not u.hostname or u.username or u.password or PRIVATE_HOST.match(u.hostname) or len(url) > 2048:
+        raise ValueError('רק כתובת https ציבורית')
+    return url
 
 AGENT = BrowserAgent()
 
