@@ -152,6 +152,22 @@ final class HostedDirect {
         return status();
     }
 
+    /** Run a script in the hosted browser's first tab and return its value as JSON (the phone-side agent reads pages this way). */
+    String evaluate(String expr) throws Exception {
+        String w = ws; if (w == null) throw new Exception("אין סשן פעיל");
+        try (Cdp c = new Cdp(w)) {
+            JSONArray t = c.send(null, "Target.getTargets", new JSONObject()).getJSONArray("targetInfos");
+            String target = null;
+            for (int i = 0; i < t.length(); i++) if ("page".equals(t.getJSONObject(i).optString("type"))) { target = t.getJSONObject(i).getString("targetId"); break; }
+            if (target == null) throw new Exception("אין לשונית פתוחה בדפדפן הענן");
+            String sid = c.send(null, "Target.attachToTarget", new JSONObject().put("targetId", target).put("flatten", true)).getString("sessionId");
+            JSONObject r = c.send(sid, "Runtime.evaluate", new JSONObject().put("expression", expr).put("returnByValue", true));
+            if (r.has("exceptionDetails")) throw new Exception("שגיאה בהרצה בדף");
+            Object v = r.getJSONObject("result").opt("value");
+            return v == null ? "null" : v instanceof String ? JSONObject.quote((String) v) : v.toString();
+        }
+    }
+
     /** Minimal RFC 6455 client: masked text frames out, text frames in, TLS with hostname verification. */
     static final class Cdp implements AutoCloseable {
         final Socket s; final InputStream in; final OutputStream out; int seq = 0;

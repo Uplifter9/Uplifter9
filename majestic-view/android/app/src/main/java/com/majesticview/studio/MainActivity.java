@@ -222,6 +222,15 @@ public class MainActivity extends Activity {
         // ---- browsers without an engine: the phone's own WebView, Chrome Custom Tab, or a hosted cloud browser ----
         @JavascriptInterface public void inApp(String url) { if (!allowed()) return; final Uri u = publicHttps(url); if (u != null) runOnUiThread(() -> showInApp(u)); }
         @JavascriptInterface public void customTab(String url) { if (!allowed()) return; final Uri u = publicHttps(url); if (u != null) runOnUiThread(() -> openCustomTab(u)); }
+        /** Phone-side agent: runs our own bundled recipe script in the in-app browser / the hosted browser (never page-supplied code). */
+        @JavascriptInterface public void inAppEval(String cb, String code) {
+            if (!allowed() || code == null || code.length() > 20000) return;
+            runOnUiThread(() -> {
+                if (inApp == null || inAppBox.getVisibility() != android.view.View.VISIBLE) { callback(cb, err(new Exception("הדפדפן בטלפון לא פתוח"))); return; }
+                inApp.evaluateJavascript(code, v -> callback(cb, ok(v == null ? "null" : v)));
+            });
+        }
+        @JavascriptInterface public void hostedEval(String cb, String code) { if (allowed() && code != null && code.length() <= 20000) async(cb, () -> hosted.evaluate(code)); }
         @JavascriptInterface public String hostedStatus() { if (!allowed()) return "{}"; try { return hosted.status().toString(); } catch (Exception e) { return "{}"; } }
         @JavascriptInterface public void hostedKey(String id, String key, String project) {
             if (!allowed() || !HostedDirect.known(id) || key == null) return; key = key.trim();

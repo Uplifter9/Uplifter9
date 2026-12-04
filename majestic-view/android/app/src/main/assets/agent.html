@@ -485,6 +485,15 @@ async function send(e) {
   if (it) {
     const [id, name, icon, url] = it.p, b = addMsg('ai', '');
     if (it.kind === 'open') { WORK.live(`${icon} ${name}`); LIVE.open(id, url); b.insertAdjacentHTML('beforeend', `<p>פותח את ${esc(name)} בדפדפן הענן — בחלון למעלה. התחברו שם (גם עם Google); החיבור נשמר בשבילי.</p>`); return; }
+    if (!LIVE.hasEngine() && ['phone', 'direct'].includes(LIVE.route())) {
+      const where = LIVE.route() === 'phone' ? 'בדפדפן הטלפון (בתוך האפליקציה)' : 'בדפדפן הענן';
+      b.insertAdjacentHTML('beforeend', `<p>${icon} עובד ב-${esc(name)} ${where}: מקליד "${esc(it.prompt)}" ולוחץ על יצירה. אם צריך להתחבר — אעצור ואגיד.</p>`);
+      busy = true; const r = await PHONE_AGENT.run(id, name, icon, url, it.prompt).finally(() => busy = false);
+      if (r.done) b.insertAdjacentHTML('beforeend', `<p>✅ מוכן — התוצר מוצג בחלון למעלה.</p>`);
+      else if (r.needUser) b.insertAdjacentHTML('beforeend', `<div class="warn">✋ ${esc(r.needUser)}</div>`);
+      else b.insertAdjacentHTML('beforeend', `<div class="warn">${esc(r.error)}</div>`);
+      return;
+    }
     if (!LIVE.hasEngine()) { b.insertAdjacentHTML('beforeend', `<p>כדי שאעבוד בשבילכם ב-${esc(name)} צריך מנוע עם דפדפן (שרת Oracle חינמי או המחשב שלכם) — לשונית "עוד". בינתיים אפשר <a href="#" onclick="LIVE.external();return false" style="color:var(--a2)">לפתוח את ${esc(name)} ב-Chrome</a>.</p>`); $('lvUrl').value = url; return; }
     b.insertAdjacentHTML('beforeend', `<p>${icon} עובד ב-${esc(name)} בדפדפן הענן: מזין "${esc(it.prompt)}" ומחכה לתוצאה. אפשר לצפות בחלון למעלה, ולקחת שליטה בכל רגע.</p>`);
     busy = true; const r = await LIVE.task(id, name, icon, it.prompt).finally(() => busy = false);
@@ -779,7 +788,7 @@ const LIVE = (() => {
   async function refreshList() { if (!hasEngine()) return engines(); try { list = await engine('POST', '/api/live/backends'); if (!localStorage.getItem('mv_browser') && list.active) sel = list.active; } catch (e) { } engines(); }
   const frameOff = () => { frame.hidden = true; frame.removeAttribute('src'); img.hidden = false; };
   const frameOn = u => { frame.src = u; frame.hidden = false; img.hidden = true; show(''); };
-  const phoneMsg = '<div>📱 <b>דפדפן הטלפון</b> — נפתח בתוך האפליקציה, בלי שרת.<br>Google חוסם כניסה בדפדפן מוטמע: לכניסה עם Google לחצו שם <b>"Google ↗"</b> (נפתח ב-Chrome בכרטיסייה מותאמת).<br><small>הסוכן האוטומטי עובד רק בדפדפן של מנוע או ענן.</small></div>';
+  const phoneMsg = '<div>📱 <b>דפדפן הטלפון</b> — בתוך האפליקציה, בלי שרת. <b>הסוכן עובד בו</b>: כתבו בצ\'אט "צור ב-Suno …" והוא יקליד וילחץ בשבילכם.<br>התחברו בו פעם אחת עם <b>אימייל / קוד במייל</b> — זה נשמר.<br>⚠️ Google חוסם "Continue with Google" בדפדפן שבתוך אפליקציה. לכניסה עם Google שהסוכן יוכל להשתמש בה — בחרו דפדפן ענן (⚙️ Steel וכו\'), שם Google עובד.</div>';
   function phoneOpen(url) {
     frameOff(); show(phoneMsg); if (!url) return;
     if (N && N.inApp) N.inApp(url); else window.open(url, '_blank', 'noopener');
@@ -862,6 +871,80 @@ const LIVE = (() => {
   };
 })();
 window.LIVE = LIVE;
+
+/* ===== phone-side agent: works in the phone's own browser or a cloud browser opened from the phone (no engine needed).
+   It only runs these bundled scripts: find the prompt box, type, press the create button, wait for a new result.
+   Never types passwords, never clicks pay/upgrade, stops when a sign-in or human check is needed. ===== */
+const PHONE_AGENT = (() => {
+  function probe() {
+    const vis = e => { const r = e.getBoundingClientRect(), st = getComputedStyle(e); return r.width > 4 && r.height > 4 && st.visibility !== 'hidden' && st.display !== 'none'; };
+    const txt = (document.body ? document.body.innerText : '').slice(0, 5000);
+    const human = /captcha|i'?m not a robot|verify you are human|unusual traffic|אני לא רובוט/i.test(txt);
+    const login = [...document.querySelectorAll('button,a,[role=button]')].filter(vis).some(b => /^(sign in|log in|login|sign up|continue with google|get started|התחבר|התחברות|כניסה|הירשם)$/i.test((b.innerText || '').trim()));
+    const box = [...document.querySelectorAll('textarea,[contenteditable="true"],[contenteditable=""],input[type=text]:not([name*=search i])')].filter(vis).length > 0;
+    const media = [...document.querySelectorAll('video,audio,img')].map(e => e.currentSrc || e.src || '').filter(u => u && (!/^data:/.test(u)) && !/\.svg(\?|$)/.test(u)).slice(-80);
+    return { url: location.href, ready: document.readyState, human, login, box, media, pw: !!document.querySelector('input[type=password]') };
+  }
+  function fill(prompt) {
+    const vis = e => { const r = e.getBoundingClientRect(), st = getComputedStyle(e); return r.width > 4 && r.height > 4 && st.visibility !== 'hidden' && st.display !== 'none'; };
+    const area = e => { const r = e.getBoundingClientRect(); return r.width * r.height; };
+    const boxes = [...document.querySelectorAll('textarea,[contenteditable="true"],[contenteditable=""],input[type=text]:not([name*=search i])')].filter(vis).sort((a, b) => area(b) - area(a));
+    const box = boxes[0]; if (!box) return { state: 'no_box' };
+    box.focus();
+    if (box.isContentEditable) { document.execCommand('selectAll', false); document.execCommand('insertText', false, prompt); }
+    else { const proto = box.tagName === 'TEXTAREA' ? HTMLTextAreaElement.prototype : HTMLInputElement.prototype; Object.getOwnPropertyDescriptor(proto, 'value').set.call(box, prompt); box.dispatchEvent(new Event('input', { bubbles: true })); box.dispatchEvent(new Event('change', { bubbles: true })); }
+    return { state: 'filled', text: (box.value || box.innerText || '').slice(0, 60) };
+  }
+  function submit() {
+    const vis = e => { const r = e.getBoundingClientRect(), st = getComputedStyle(e); return r.width > 4 && r.height > 4 && st.visibility !== 'hidden' && st.display !== 'none'; };
+    const FORBID = /(buy|purchase|subscribe|upgrade|checkout|payment|pay now|billing|credit card|delete|רכישה|רכוש|קנה|שדרג|מנוי|תשלום|כרטיס אשראי|מחק)/i;
+    const CREATE = /^(create|generate|make|imagine|run|go|submit|send|צור|יצירה|הפק|שלח|הפעל)/i;
+    const label = b => ((b.innerText || '') + ' ' + (b.getAttribute('aria-label') || '') + ' ' + (b.getAttribute('title') || '')).trim();
+    const btns = [...document.querySelectorAll('button,[role=button]')].filter(b => vis(b) && !b.disabled && b.getAttribute('aria-disabled') !== 'true' && !FORBID.test(label(b)));
+    const btn = btns.find(b => CREATE.test(label(b))) || btns.find(b => /send|submit|שלח/i.test(b.getAttribute('aria-label') || '') || b.type === 'submit');
+    if (btn) { btn.click(); return { state: 'submitted', via: label(btn).slice(0, 40) }; }
+    const a = document.activeElement; if (a) { ['keydown', 'keypress', 'keyup'].forEach(t => a.dispatchEvent(new KeyboardEvent(t, { key: 'Enter', code: 'Enter', keyCode: 13, which: 13, bubbles: true }))); }
+    return { state: 'submitted', via: 'Enter' };
+  }
+  const sleep = ms => new Promise(r => setTimeout(r, ms));
+  async function run(id, name, icon, url, prompt) {
+    const m = LIVE.route(), where = m === 'phone' ? 'בדפדפן הטלפון' : 'בדפדפן הענן';
+    const ev = (fn, ...args) => call(m === 'phone' ? 'inAppEval' : 'hostedEval', `(${fn})(${args.map(a => JSON.stringify(a)).join(',')})`).then(v => { try { const o = JSON.parse(v); return typeof o === 'string' ? JSON.parse(o) : o; } catch (e) { return null; } });
+    const a = ACT.add(icon, name, 'נפתח ' + where);
+    try {
+      await LIVE.open(id, url); if (m === 'direct') WORK.live(`${icon} ${name} — הסוכן עובד`);
+      let p = null;
+      for (let i = 0; i < 40; i++) {
+        await sleep(1500); p = await ev(probe).catch(() => null);
+        if (!p) continue;
+        if (p.human) { a.wait('בדיקת אנוש — השלימו אותה ' + where); return { needUser: `${name} מבקש בדיקת אנוש. השלימו אותה ${where}, ובקשו שוב.` }; }
+        if (p.box && p.ready === 'complete') break;
+        if ((p.login || p.pw) && i >= 6) { a.wait('צריך להתחבר ל-' + name); return { needUser: `צריך להתחבר ל-${name} ${where} (פעם אחת). אחרי ההתחברות בקשו שוב.` }; }
+      }
+      if (!p || !p.box) { a.fail('לא נמצאה תיבת פרומפט'); return { error: `לא מצאתי תיבת פרומפט ב-${name}. פתחו את דף היצירה ונסו שוב, או הזינו ידנית.` }; }
+      const before = p.media || [];
+      const f = await ev(fill, prompt); if (!f || f.state !== 'filled') { a.fail('ההקלדה נכשלה'); return { error: 'לא הצלחתי להקליד בתיבה' }; }
+      a.set(null, 'הפרומפט הוקלד'); await sleep(900);
+      const sbm = await ev(submit); a.set(null, `נשלח (${sbm && sbm.via || '?'}) — מחכה לתוצאה`);
+      const t0 = Date.now();
+      while (Date.now() - t0 < 15 * 60e3) {
+        await sleep(5000); const q = await ev(probe).catch(() => null); if (!q) continue;
+        const fresh = (q.media || []).filter(u => !before.includes(u) && /^https:/.test(u));
+        const vid = fresh.find(u => /\.(mp4|webm|mov|m4a|mp3|wav)(\?|$)/i.test(u)) || fresh.find(u => !/avatar|logo|icon|profile/i.test(u) && /\.(png|jpe?g|webp)(\?|$)/i.test(u));
+        a.set(null, `עובד… ${Math.round((Date.now() - t0) / 1000)} שניות`);
+        if (vid) {
+          a.ok('התוצר התקבל');
+          const tag = /\.(mp3|wav|m4a)(\?|$)/i.test(vid) ? `<audio controls src="${esc(vid)}"></audio>` : /\.(png|jpe?g|webp)(\?|$)/i.test(vid) ? `<img src="${esc(vid)}" alt="">` : `<video controls playsinline src="${esc(vid)}"></video>`;
+          WORK.result(`${icon} ${name} — מוכן`, tag + `<div class="stage">התוצר נשאר בחשבון שלכם ב-${esc(name)}</div>`);
+          return { done: { file: vid.split('?')[0].split('/').pop() || name } };
+        }
+      }
+      a.wait('עדיין לא הופיעה תוצאה'); return { needUser: `נשלח, אבל לא זיהיתי תוצאה תוך 15 דקות. בדקו ${where}.` };
+    } catch (e) { a.fail(e.message); return { error: e.message }; }
+  }
+  return { run, probe, fill, submit };
+})();
+window.PHONE_AGENT = PHONE_AGENT;
 $('free').onclick = () => N ? N.openFreeRender() : (location.href = 'free.html');
 </script>
 </body>

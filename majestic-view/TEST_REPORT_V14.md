@@ -1,6 +1,6 @@
 # דוח בדיקות — Majestic View 14
 
-`python -m pytest -q tests/` ← **100 passed** (מתוכן 12 חדשות ב-`tests/test_v14_backends.py`).
+`python -m pytest -q tests/` ← **101 passed** (מתוכן 12 חדשות ב-`tests/test_v14_backends.py`).
 
 | בדיקה | איך | סוג |
 |---|---|---|
@@ -15,6 +15,7 @@
 | ממשק המחשב: 7 דפדפנים מהמנוע, טופס מפתח | Playwright מול השרת | סביבת בדיקה |
 | Hugging Face: הפקודה של ה-Dockerfile מורידה את הקוד מ-GitHub; המנוע עולה על 7860 עם `SPACE_HOST`: ‏403 בלי אסימון, 200 עם Bearer | הרצה מקומית של אותה פקודה | סביבת בדיקה |
 | ה-Dockerfile שהאפליקציה מעתיקה זהה לקובץ | יחידה | סביבת בדיקה |
-| APK 14.0: ‏`apksigner verify`, ‏versionCode 140, ‏com.majesticview.agent | build | סביבת בדיקה |
+| הסוכן בטלפון (`PHONE_AGENT`): דף יצירה מדומה — הקליד את הפרומפט, לחץ "Create" ולא "Upgrade", הציג את הווידאו החדש; דף התחברות — עצר עם "צריך להתחבר" | Playwright + גשר מדומה | סביבת בדיקה |
+| APK 14.1: ‏`apksigner verify`, ‏versionCode 140, ‏com.majesticview.agent | build | סביבת בדיקה |
 
 **לא נבדק:** חשבונות אמיתיים אצל Steel, ‏Browserbase, ‏Hyperbrowser, ‏Anchor ו-Browserless; Space אמיתי ב-Hugging Face; Codespace אמיתי; מכשיר אנדרואיד (WebView פנימי, ‏Custom Tab, ‏iframe של תצוגת הספק).

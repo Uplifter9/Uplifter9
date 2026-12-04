@@ -185,6 +185,14 @@ class Wiring(unittest.TestCase):
         self.assertIn(8790, dc['forwardPorts']); self.assertTrue((ROOT / 'cloud/codespaces/start.sh').exists())
         self.assertNotIn('MV_REMOTE_TOKEN=', d)   # the token is a Space secret, never in the file
 
+    def test_phone_agent(self):
+        for k in ('const PHONE_AGENT', 'PHONE_AGENT.run(', "'inAppEval'", "'hostedEval'"): self.assertIn(k, HTML)
+        self.assertIn('public void inAppEval(String cb, String code)', JAVA); self.assertIn('public void hostedEval(String cb, String code)', JAVA)
+        hd = (ROOT / 'android/app/src/main/java/com/majesticview/studio/HostedDirect.java').read_text(encoding='utf-8')
+        self.assertIn('"Runtime.evaluate"', hd)
+        body = HTML[HTML.index('function submit()'):HTML.index('const sleep = ms')]
+        self.assertIn('FORBID', body); self.assertIn('upgrade', body)   # never clicks pay / upgrade
+
     def test_no_key_literals_in_apk_code(self):
         for k in ('sk-', 'bb_live_', 'hb_'): self.assertNotRegex(JAVA, re.escape(k) + r'[A-Za-z0-9]{8,}')
 
