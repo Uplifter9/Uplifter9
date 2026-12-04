@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,interactive-widget=resizes-content">
-<title>Majestic View 14</title>
+<title>Majestic View 15</title>
 <style>
 @font-face{font-family:Rubik;src:url(Rubik.ttf) format('truetype');font-weight:300 900}
 :root{--bg:#08081a;--ink:#f4f5ff;--mute:#a3a8cc;--line:rgba(255,255,255,.1);--glass:rgba(20,20,46,.7);--a1:#7c4dff;--a2:#00c8ff;--a3:#ff40aa;--ok:#4ef0b0;--warn:#ffc65c;--bad:#ff6b8b}
@@ -169,7 +169,7 @@ input.f,select.f,textarea.f{width:100%;font:inherit;font-size:14px;color:var(--i
     <div class="row"><button class="btn sec" id="testSrv">בדיקת חיבור</button><button class="btn" id="connect">התחבר לאולפן</button></div>
     <div class="sub" id="srvHealth" aria-live="polite"></div></div>
   <div class="card"><h3>🎬 רינדור חופשי</h3><p class="sub">סרטון קצר מקטעי וידאו ותמונות מהטלפון.</p><div class="row"><button class="btn sec" id="free">פתח</button></div></div>
-  <div class="card"><h3>ℹ️ על האפליקציה</h3><p class="sub">Majestic View 14 (חבילה com.majesticview.agent) — מותקנת לצד גרסאות קודמות. מפתחות ואסימונים נשמרים מוצפנים ב-Android Keystore ולא נחשפים לדף. הגופן Rubik ברישיון SIL OFL.</p></div>
+  <div class="card"><h3>ℹ️ על האפליקציה</h3><p class="sub">Majestic View 15 (חבילה com.majesticview.agent) — מותקנת לצד גרסאות קודמות. מפתחות ואסימונים נשמרים מוצפנים ב-Android Keystore ולא נחשפים לדף. הגופן Rubik ברישיון SIL OFL.</p></div>
 </div></section>
 <div class="toast" id="toast"></div>
 
@@ -514,6 +514,8 @@ async function send(e) {
     }
     bubble.insertAdjacentHTML('beforeend', `<p>בוצע: ${esc(changed.join(', '))}. מפיק מחדש…</p>`); return produce(last.r, last.board, bubble);
   }
+  if (ORCH_RX.test(t) && LIVE.hasEngine()) return orchestraJob(t, bubble);
+  if (ORCH_RX.test(t)) bubble.insertAdjacentHTML('beforeend', '<div class="warn">🎼 שילוב כמה שירותים בסרטון אחד (Kling + Veo + Suno …) רץ במנוע (מחשב / Oracle / Hugging Face). בלי מנוע אני מפיק כאן בקוד, ושירות בודד אפשר להפעיל ב"צור ב-…".</div>');
   const r = parseRequest(t);
   bubble.insertAdjacentHTML('beforeend', `<div class="chips"><span class="chip">אורך ${Math.round(r.secs)} שנ׳</span><span class="chip">${r.ratio}</span><span class="chip">מוזיקה ${r.music ? r.mood : 'כבויה'}</span><span class="chip">${r.voice ? 'עם קריינות' : 'בלי קריינות'}</span></div>`);
   if (r.secs > 300) bubble.insertAdjacentHTML('beforeend', '<div class="warn">סרטון ארוך מרונדר בזמן אמת בטלפון (הוא יימשך כאורך הסרטון). לסרטונים ארוכים מאוד עדיף האולפן במחשב.</div>');
@@ -945,6 +947,45 @@ const PHONE_AGENT = (() => {
   return { run, probe, fill, submit };
 })();
 window.PHONE_AGENT = PHONE_AGENT;
+
+/* ===== orchestra on the engine: several services in one video (Kling + Veo + Suno + narration …), one sub-agent each ===== */
+const ORCH_RX = /(kling|קלינג|veo|ויאו|runway|ראנוויי|sora|סורה|hailuo|minimax|מינימקס|luma|לומה|pika|פיקה|midjourney|suno|סונו|elevenlabs|משולב|היברידי|גנרטיבי|אורקסטר)/i;
+async function orchestraJob(t, bubble) {
+  const engine = (m, p, b) => call('engineCall', m, p, m === 'POST' ? JSON.stringify(b || {}) : '').then(x => JSON.parse(x));
+  const paid = /(kling|קלינג|veo|ויאו|runway|ראנוויי|sora|סורה|hailuo|minimax|מינימקס|luma|לומה|pika|פיקה|midjourney|suno|סונו|elevenlabs|גנרטיבי|משולב|היברידי)/i.test(t)
+    && confirm('השירותים שביקשתם (Kling / Veo / Suno …) צורכים קרדיטים בחשבונות שלכם. לאשר שימוש בהם להפקה הזו?\n\nביטול = הסצנות הגנרטיביות ייעשו בקוד, בחינם.');
+  bubble.insertAdjacentHTML('beforeend', `<p>🎼 מפעיל את התזמורת במנוע: סוכן לכל שירות, במקביל, ואז מחבר הכול לסרטון אחד עם מוזיקה וקריינות.${paid ? '' : ' (בלי אישור הוצאה — רק קוד)'}</p>`);
+  const head = ACT.add('🎼', 'התזמורת', 'בונה תוכנית');
+  let j;
+  try { j = await engine('POST', '/api/agent/chat', { message: t, overrides: { authorized: paid } }); }
+  catch (e) { head.fail(e.message); bubble.insertAdjacentHTML('beforeend', `<div class="warn">${esc(e.message)}</div>`); return; }
+  (j.notes || []).length && bubble.insertAdjacentHTML('beforeend', `<div class="chips">${j.notes.map(n => `<span class="chip">${esc(n)}</span>`).join('')}</div>`);
+  if (j.kind === 'blocked') { head.wait('צריך חיבור'); bubble.insertAdjacentHTML('beforeend', `<div class="warn">${(j.plan && j.plan.warnings || []).map(esc).join('<br>')}</div>`); return; }
+  head.ok(j.plan ? `${j.plan.scenes} סצנות · ${j.plan.generative_scenes} גנרטיביות · ${j.plan.code_scenes} בקוד` : 'התחיל');
+  { const d = document.createElement('div'); d.className = 'stage'; d.id = 'orchNow'; d.textContent = 'מתחיל…'; WORK.node('🎼 התזמורת עובדת', d); }
+  const rows = {}, ICON = { pending: '⏳', running: '⚙️', done: '✅', partial: '🟡', fallback: '↩️', error: '❌' };
+  busy = true;
+  try {
+    for (;;) {
+      await new Promise(r => setTimeout(r, 2500));
+      const s = await engine('GET', '/api/jobs/' + j.id);
+      for (const st of s.steps || []) {
+        const r = rows[st.id] || (rows[st.id] = ACT.add(st.agent.split(' ')[0], st.agent.split(' ').slice(1).join(' '), st.title));
+        const txt = `${st.title}${st.route ? ' · ' + st.route : ''}${st.detail ? ' · ' + st.detail : ''}`;
+        if (st.state === 'done' && !r._d) { r.ok(txt); r._d = 1; } else if (st.state === 'partial' || st.state === 'fallback') { if (!r._d) { r.wait(txt); r._d = 1; } } else if (st.state === 'error') r.fail(txt); else if (!r._d) r.set(null, `${ICON[st.state] || ''} ${txt}`);
+      }
+      const now = $('orchNow'); if (now) now.textContent = `${s.progress || 0}% · ${s.stage_note || s.state}`;
+      if (s.state === 'error') { bubble.insertAdjacentHTML('beforeend', `<div class="warn">${esc(s.error || 'שגיאה')}</div>`); return; }
+      if (s.state === 'done') {
+        const tk = await engine('POST', '/api/live/ticket'), base = native().savedServer().replace(/\/$/, '');
+        const u = `${base}/files/${j.id}/final.mp4?t=${tk.ticket}`;
+        WORK.result('🎬 הסרטון מוכן', `<video controls playsinline src="${u}"></video><div class="stage">נשמר במנוע · ${(s.report && s.report.generative || []).filter(x => x.state === 'generated').length} קטעים משירותים חיצוניים</div>`);
+        bubble.insertAdjacentHTML('beforeend', '<p>✅ מוכן — הסרטון בחלון למעלה.</p>'); return;
+      }
+    }
+  } catch (e) { bubble.insertAdjacentHTML('beforeend', `<div class="warn">${esc(e.message)}</div>`); }
+  finally { busy = false; }
+}
 $('free').onclick = () => N ? N.openFreeRender() : (location.href = 'free.html');
 </script>
 </body>

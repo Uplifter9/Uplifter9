@@ -38,24 +38,28 @@ def acquire_photos(project, out, log=print):
     if credits: (out / 'credits.txt').write_text('קרדיטים לתמונות (רישיונות חופשיים)\n' + '\n'.join(credits) + '\n', encoding='utf-8')
     return report
 
-def acquire_generative(project, out, config, route, authorized, log=print):
+def generate_scene(sc, g, out, config, route, project):
+    """One generative shot through one service/route; returns the saved clip path (raises on failure)."""
     from .majestic import provider_media
+    target = Path(out) / 'generated' / f"{sc['id']}.media"; target.parent.mkdir(parents=True, exist_ok=True)
+    if target.exists() and target.stat().st_size > 0: return target   # re-run reuses what was already generated
+    if route == 'browser':
+        from .browser_agent import AGENT
+        path = AGENT.generate(g['provider'], g['prompt'], target.with_suffix('.mp4'), 'video')['path']
+    else:
+        path = provider_media(config, g['provider'], route, {'prompt': g['prompt'], 'title': project['title'], 'duration': sc['duration_seconds'], 'ratio': project['ratio']}, target, True)
+    if not any(x['codec_type'] == 'video' for x in probe(path)['streams']): raise ValueError('הספק לא החזיר וידאו')
+    if Path(path) != target: shutil.copyfile(path, target)
+    return target
+
+def acquire_generative(project, out, config, route, authorized, log=print):
     report = []
     for sc in project['scenes']:
         g = sc.pop('generate', None)
         if not g: continue
-        target = out / 'generated' / f"{sc['id']}.media"; target.parent.mkdir(parents=True, exist_ok=True)
-        if target.exists() and target.stat().st_size > 0:
-            sc['clip'] = str(target); sc['clip_fit'] = 'cover'; report.append({'scene': sc['id'], 'state': 'cached'}); continue
         try:
-            if not authorized: raise PermissionError('נדרש אישור הוצאה')
-            if route == 'browser':
-                from .browser_agent import AGENT
-                path = AGENT.generate(g['provider'], g['prompt'], target.with_suffix('.mp4'), 'video')['path']
-            else:
-                path = provider_media(config, g['provider'], route, {'prompt': g['prompt'], 'title': project['title'], 'duration': sc['duration_seconds'], 'ratio': project['ratio']}, target, authorized)
-            if not any(x['codec_type'] == 'video' for x in probe(path)['streams']): raise ValueError('הספק לא החזיר וידאו')
-            if Path(path) != target: shutil.copyfile(path, target)
+            if not authorized and not (Path(out) / 'generated' / f"{sc['id']}.media").exists(): raise PermissionError('נדרש אישור הוצאה')
+            target = generate_scene(sc, g, out, config, g.get('route') or route, project)
             sc['clip'] = str(target); sc['clip_fit'] = 'cover'; sc['source_provenance'] = {'provider': g['provider'], 'route': route, 'prompt': g['prompt']}
             report.append({'scene': sc['id'], 'state': 'generated'}); log(f"{sc['id']}: generated via {g['provider']}/{route}")
         except Exception as e:

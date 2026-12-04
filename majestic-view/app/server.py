@@ -118,13 +118,28 @@ def produce(jid,project,s,out,plan=None):
     """Shared by new videos and chat edits: photos -> generative shots -> render -> sound -> extras."""
     log=lambda m:status(jid,stage_note=str(m)[:200])
     status(jid,state='media',progress=12)
+    from studio import orchestra
+    board=orchestra.Board(orchestra.steps_for(project,s),lambda st:status(jid,steps=st))
+    board.on_change([dict(x) for x in board.steps])
+    if board.get('photos'):board.set('photos',state='running')
     photo_report=longform.acquire_photos(project,out,log)
+    if board.get('photos'):board.set('photos',state='done',detail=f"{sum(1 for r in photo_report if r.get('state')=='photo')} תמונות")
     gen_report=[]
-    if any(sc.get('generate') for sc in project['scenes']):
-        route=agent.choose(routes(),s.get('video_provider','veo'),s.get('route','auto')); status(jid,state='media',progress=15,route=route)
-        gen_report=longform.acquire_generative(project,out,routes(),route,s.get('authorized') is True,log)
+    for sc in project['scenes']:   # older projects: one provider for all scenes
+        if sc.get('generate') and not sc['generate'].get('route'):sc['generate']['route']=agent.choose(routes(),sc['generate']['provider'],s.get('route','auto'))
+    if any(sc.get('generate') for sc in project['scenes']) or (board.get('music') or {}).get('provider')=='suno':
+        status(jid,state='media',progress=15)
+        gen_report=orchestra.run(project,out,routes(),s,lambda sc,g,route:longform.generate_scene(sc,g,out,routes(),route,project),board,log)
+    if board.get('music') and board.get('music')['state']=='pending':board.set('music',state='running')
+    if board.get('voice'):board.set('voice',state='running')
+    board.set('render',state='running')
     def prog(stage,chapters_done,chapters_total):status(jid,state=stage,progress=20+int(70*chapters_done/max(1,chapters_total)),chapters_done=chapters_done,chapters_total=chapters_total)
-    rep=longform.render_project(project,out,allow_paid=s.get('authorized') is True,progress=prog)
+    try:rep=longform.render_project(project,out,allow_paid=s.get('authorized') is True,progress=prog)
+    except Exception:
+        board.set('render',state='error');raise
+    for k in ('music','voice'):
+        if board.get(k) and board.get(k)['state']=='running':board.set(k,state='done')
+    board.set('render',state='done')
     rep['generative']=gen_report; rep['photos']=photo_report
     try:extras.thumbnail(out/'final.mp4',out,rep.get('timeline',[]));extras.description(project,rep,out)
     except Exception as e:rep['extras_error']=str(e)[:200]
@@ -382,7 +397,9 @@ input,button{{box-sizing:border-box;width:100%;padding:14px;margin:8px 0;font:in
             q=parse_qs(urlsplit(self.path).query)
             if not (self.local() or live_ticket_ok(q.get('t',[''])[0])):return self.j({'error':'נדרש כרטיס צפייה'},403)
             return self.live_stream(path.endswith('stream'),q)
-        if not self.local():
+        # the phone plays a finished video with a short-lived view ticket (a <video> tag cannot send the Bearer token)
+        ticket_file=path.startswith('/files/') and path.endswith(('/final.mp4','/thumbnail.jpg')) and live_ticket_ok(parse_qs(urlsplit(self.path).query).get('t',[''])[0])
+        if not self.local() and not ticket_file:
             if self.paired_proxy() and not path.startswith('/api/'):return self.pairing_page()
             return self.j({'error':'Local origin required'},403)
         if path=='/api/engine/health':

@@ -51,6 +51,11 @@ function watch(id, bubble, head) {
     let label = STAGE_HE[s.state] || s.state; if (s.chapters_total > 1 && s.state === 'rendering') label += ` · פרק ${s.chapters_done}/${s.chapters_total}`;
     if (s.scenes_total && s.state === 'rendering') label += ` · ${s.scenes_done}/${s.scenes_total}`; if (s.stage_note && s.state !== 'done') label += ' · ' + s.stage_note;
     st.textContent = label;
+    if (s.steps) {   // orchestra: one line per sub-agent with its real state
+      let o = bubble.querySelector('.orch'); if (!o) { bubble.querySelector('.progress:last-of-type').insertAdjacentHTML('beforebegin', '<div class="orch"></div>'); o = bubble.querySelector('.orch'); }
+      const IC = { pending: '⏳', running: '⚙️', done: '✅', partial: '🟡', fallback: '↩️', error: '❌' };
+      o.innerHTML = '<b>🎼 התזמורת</b>' + s.steps.map(x => `<div class="orow ${x.state}">${IC[x.state] || '•'} <span>${esc(x.agent)}</span> — ${esc(x.title)}${x.route ? ` <small>(${esc(x.route)})</small>` : ''}${x.detail ? ` · <small>${esc(x.detail)}</small>` : ''}</div>`).join('');
+    }
     if (!shownPlan && s.plan) { shownPlan = true; bubble.querySelector('.progress').insertAdjacentHTML('beforebegin', boardHtml(s.plan)); scrollDown(); }
     if (s.state === 'done' || s.state === 'error') {
       clearInterval(t); S.busy = false; bubble.querySelector('.progress:last-of-type').remove();

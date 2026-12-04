@@ -152,7 +152,7 @@ class MobileApp(unittest.TestCase):
         for k in ('id="v-browser"', 'id="lvScreen"', 'id="lvTop"', 'id="lvBot"', "call('engineCall'", '/api/live/stream?t='): self.assertIn(k, html)
         rx = re.search(r'path\.matches\("([^"]+)"\)', java).group(1).replace('\\\\', '\\')
         for ok in ('/api/live/open', '/api/live/input', '/api/live/ticket', '/api/engine/health'): self.assertTrue(re.fullmatch(rx, ok), ok)
-        for bad in ('/api/connections', '/api/live/../connections', '/api/agent/chat'): self.assertFalse(re.fullmatch(rx, bad), bad)
+        for bad in ('/api/connections', '/api/live/../connections', '/api/jobs/x', '/api/agent/chatx'): self.assertFalse(re.fullmatch(rx, bad), bad)
         self.assertIn('void openInBrowser(Uri u)', java); self.assertNotIn('startActivity(new Intent(Intent.ACTION_VIEW, u))', java)
 
 

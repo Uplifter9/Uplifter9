@@ -164,3 +164,5 @@ dialog::backdrop{background:rgba(0,0,0,.6)}
 
 .lvengines{margin-bottom:6px}.lve{padding:6px 11px;border-radius:12px;border:1px solid var(--line);background:rgba(255,255,255,.04);color:inherit;font:inherit;font-size:12.5px;cursor:pointer}.lve.on{border-color:#38d6ff;background:rgba(0,200,255,.14)}.lve.run{box-shadow:0 0 0 2px rgba(78,240,176,.55) inset}.lve .dot{display:inline-block;width:7px;height:7px;border-radius:50%;margin-inline-start:6px;background:rgba(255,107,139,.65)}.lve .dot[data-s=connected]{background:#4ef0b0}
 .lvkey{display:flex;flex-wrap:wrap;gap:8px;align-items:center;justify-content:center;margin:6px 0;padding:10px;border:1px solid var(--line);border-radius:12px}.lvkey[hidden]{display:none}.lvkey input{direction:ltr;min-width:240px}
+
+.orch{margin:8px 0;padding:10px 12px;border:1px solid var(--line);border-radius:12px;background:rgba(255,255,255,.03);font-size:13.5px;line-height:1.8}.orow small{color:var(--mute)}.orow.running span{color:#38d6ff}.orow.fallback,.orow.partial{opacity:.85}

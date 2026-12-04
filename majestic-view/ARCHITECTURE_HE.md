@@ -57,6 +57,20 @@
 | `POST /api/live/backend` | `{id, keys?, select?, remove?}`: שמירת מפתח במנוע, החלפת דפדפן, מחיקה |
 | `POST /api/live/native` | כתובת התצוגה החיה של הספק (Steel / Browserbase / Hyperbrowser / Anchor / Browserless) |
 
+## אורקסטרה (גרסה 15)
+- `studio/orchestra.py`:
+  - `providers_in`: השירותים שנזכרו בבקשה, לפי סדר ההופעה.
+  - `assign`: חלוקה סבבית (round-robin) בין השירותים המוכנים. שירות לא מחובר מקבל אזהרה, והסצנות שלו עוברות לשירותים האחרים.
+  - `steps_for`: לוח הצעדים הגלוי.
+  - `Board`: לוח שמוגן בין תהליכונים (thread-safe).
+  - `run`: תת־סוכן לכל שירות ותת־סוכן מוזיקה, ב-`ThreadPoolExecutor`.
+- `app/server.py` → `produce()`: הלוח מתעדכן ב-`/api/jobs/<id>` בשדה `steps`, והממשק במחשב ובטלפון מציג שורה לכל תת־סוכן.
+- **מקביליות:**
+  - תתי־סוכנים שעובדים דרך API או MCP רצים באמת במקביל.
+  - תתי־סוכנים שעובדים בדפדפן משתפים את תהליכון ה-Playwright היחיד, ולכן הם מתחלפים בתורות.
+  - קריינות, כתוביות, מיקס וחיבור הסצנות נעשים ב-`longform.render_project`.
+- כרטיס צפייה (`?t=`, ‏20 דקות) פותח רק את `final.mp4` ואת `thumbnail.jpg` לנגן בטלפון.
+
 ## פריסה
 - `cloud/oracle/install.sh`: Ubuntu, משתמש `mv`, ‏systemd, ‏Caddy עם כתובת ‎`<ip>.sslip.io`‎ ו-HTTPS אוטומטי, והמנוע על 127.0.0.1:8790.
 - `cloud/vercel/`: Vercel Sandbox עם דיסק קבוע.

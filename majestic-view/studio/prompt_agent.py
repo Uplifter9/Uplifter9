@@ -163,7 +163,12 @@ def parse(text, overrides=None):
     notes.append(f"אורך: {fmt_time(seconds)}" + (f" (זוהה: «{why}»)" if why else ' (ברירת מחדל לסוג)'))
     ratio, why = find(text, RATIOS); ratio = o.get('ratio') or ratio or F['ratio']; notes.append(f'יחס: {ratio}' + (f' (זוהה: «{why}»)' if why else ''))
     mode, why = find(text, MODES); mode = o.get('mode') or mode or F.get('default_mode', 'code')
-    provider, pwhy = find(text, PROVIDERS); provider = o.get('video_provider') or provider
+    provider, pwhy = find(text, PROVIDERS)
+    from .orchestra import providers_in
+    named = providers_in(text, PROVIDERS)
+    if named: provider = named[0]
+    provider = o.get('video_provider') or provider
+    providers = list(dict.fromkeys(([o['video_provider']] if o.get('video_provider') else []) + named + list(o.get('video_providers') or [])))
     if provider and mode == 'code' and not why and not o.get('mode'): mode = 'hybrid'; why = f'אוזכר {VIDEO_PROVIDERS.get(provider, provider)}'
     notes.append({'code': 'מצב: קוד בלבד (חינם)', 'hybrid': 'מצב: משולב קוד + גנרטיבי', 'generative': 'מצב: גנרטיבי בלבד'}[mode] + (f' (זוהה: «{why}»)' if why else ''))
     route, _ = find(text, ROUTES); route = o.get('route') or route or 'auto'
@@ -181,7 +186,7 @@ def parse(text, overrides=None):
     quality, _ = find(text, QUALITY); quality = int(o.get('resolution') or quality or (480 if seconds > 1800 else 720))
     theme, _ = find(text, THEMES); theme = o.get('theme') or theme or F['theme']
     topic = (o.get('topic') or extract_topic(text)).strip()
-    s = {'format': fmt, 'topic': topic, 'request': full, 'seconds': seconds, 'ratio': ratio, 'mode': mode, 'video_provider': provider or o.get('default_provider') or 'veo', 'route': route,
+    s = {'format': fmt, 'topic': topic, 'request': full, 'seconds': seconds, 'ratio': ratio, 'mode': mode, 'video_provider': provider or o.get('default_provider') or 'veo', 'video_providers': providers, 'route': route,
          'voice': voice, 'voice_gender': gender, 'language': language, 'music': bool(music), 'sfx': bool(sfx), 'mood': mood, 'music_source': music_src,
          'music_file': o.get('music_file'), 'resolution': quality, 'theme': theme,
          'generated_percent': int(o.get('generated_percent', 40 if mode == 'hybrid' else 100 if mode == 'generative' else 0)),
@@ -193,6 +198,7 @@ def parse(text, overrides=None):
     shown = mood or pick_mood(text, fmt)
     notes.append('סאונד: ' + (f"מוזיקה {MOODS.get(shown, {}).get('name', shown)}" if music else 'בלי מוזיקה') + (' + אפקטים' if sfx else ''))
     notes.append(f"איכות: {quality}p, ערכת צבע: {THEMES_HE.get(theme, theme)}")
+    if mode != 'code' and len(providers) > 1: notes.append('🎼 אורקסטרה: ' + ' + '.join(VIDEO_PROVIDERS.get(p, p) for p in providers) + ' — כל שירות עם סוכן משלו, הסצנות מתחלקות ביניהם')
     if mode != 'code': notes.append(f"ספק וידאו: {VIDEO_PROVIDERS.get(s['video_provider'], s['video_provider'])}, ערוץ: " + {'auto': 'אוטומטי (MCP ← דפדפן ← API)', 'mcp': 'MCP', 'browser': 'דפדפן אוטונומי', 'api': 'API'}[route])
     return s, notes
 
@@ -369,12 +375,19 @@ def build(s, config=None, use_llm=False, log=None, board_override=None):
                'meta': {'format': s['format'], 'mode': s['mode'], 'agent': 'prompt_agent_v7', 'script_source': source, 'request': s['request'][:4000], 'text_source': wiki_src}}
     routes_info = None
     if gen:
-        from . import agent
-        try:
-            r = agent.choose(config or {}, s['video_provider'], s['route']); routes_info = {'provider': s['video_provider'], 'route': r, 'ready': True}
-        except ValueError as e:
-            routes_info = {'provider': s['video_provider'], 'route': s['route'], 'ready': False, 'error': str(e)}
-            warnings.append(f"הספק {VIDEO_PROVIDERS.get(s['video_provider'], s['video_provider'])} עדיין לא מחובר ({s['route']}). לחצו 'חיבורים' וחברו אותו בדפדפן, ב-MCP או במפתח API — או עברו ל'קוד'.")
+        from . import agent, orchestra
+        wanted = s.get('video_providers') or [s['video_provider']]
+        mapping, routes_ok, warn = orchestra.assign(gen, wanted, config, s['route'], agent.choose)
+        if mapping:
+            for sc in scenes:
+                if sc.get('generate'): p = mapping[sc['id']]; sc['generate'].update(provider=p, route=routes_ok[p])
+            if len(wanted) > 1: warnings.extend(warn)
+            used = list(dict.fromkeys(mapping.values()))
+            routes_info = {'provider': used[0], 'route': routes_ok[used[0]], 'ready': True, 'providers': [{'id': p, 'route': routes_ok[p], 'scenes': sum(1 for v in mapping.values() if v == p)} for p in used]}
+        else:
+            routes_info = {'provider': s['video_provider'], 'route': s['route'], 'ready': False, 'error': '; '.join(warn)[:300]}
+            names = ', '.join(VIDEO_PROVIDERS.get(p, p) for p in wanted)
+            warnings.append(f"הספק {names} עדיין לא מחובר ({s['route']}). לחצו 'חיבורים' וחברו אותו בדפדפן, ב-MCP או במפתח API — או עברו ל'קוד'.")
         if not s.get('authorized'): warnings.append('הפקה גנרטיבית צורכת קרדיטים אצל הספק — סמנו "אישור הוצאה" לפני ההפקה.')
     if voice in ('elevenlabs', 'cartesia') and not s.get('authorized'): warnings.append('קריינות בספק חיצוני דורשת אישור הוצאה.')
     if s['format'] == 'music': warnings.append('קליפ מוזיקלי משתמש במסלול המאסטרקליפ: שיר מקומי, קובץ שהועלה או Suno.')
