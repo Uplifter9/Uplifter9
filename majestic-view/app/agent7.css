@@ -201,3 +201,4 @@ dialog::backdrop{background:rgba(0,0,0,.6)}
 .chip16[hidden],.sw16[hidden]{display:none}
 .mc16 .row{display:flex;flex-wrap:wrap;gap:6px}
 .wx{float:left;border:0;background:transparent;color:inherit;font-size:14px;padding:0 4px;opacity:.7;cursor:pointer}
+.refs17{display:grid;grid-template-columns:repeat(auto-fill,minmax(140px,1fr));gap:8px;margin:8px 0}.refs17 figure{margin:0;background:rgba(255,255,255,.05);border-radius:10px;overflow:hidden}.refs17 img{width:100%;height:100px;object-fit:cover;display:block}.refs17 figcaption{font-size:11px;padding:4px 6px;display:flex;flex-direction:column;gap:4px}

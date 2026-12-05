@@ -119,5 +119,5 @@ def loads(text):
         pass
     try:
         return json.loads(repair(s))
-    except ValueError as e:
+    except json.JSONDecodeError as e:
         raise ValueError(f'ה-JSON שהודבק פגום גם אחרי תיקון אוטומטי ({e.msg}, תו {e.pos}). נסו להעתיק שוב את כל התשובה, כולל הסוגריים {{ }}.')

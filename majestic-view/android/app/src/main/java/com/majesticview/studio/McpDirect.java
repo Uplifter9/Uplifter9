@@ -306,11 +306,29 @@ public class McpDirect {
             }
             if (url == null) throw new Exception("לא התקבלה תוצאה בזמן");
         }
-        Matcher ext = Pattern.compile("\\.(mp4|mov|webm|m4v|mp3|wav|m4a|png|jpe?g|webp)(\\?|$)", Pattern.CASE_INSENSITIVE).matcher(url);
-        String e = ext.find() ? ext.group(1).toLowerCase(Locale.ROOT) : "mp4"; String file = id + "-" + rnd(6).replaceAll("[^A-Za-z0-9]", "") + "." + e;
+        return save(url, id);
+    }
+
+    /** Download a public https media file into the app cache (served to the page as https://mv-clips.invalid/<name>). */
+    public JSONObject save(String url, String prefix) throws Exception {
+        HttpURLConnection c = null; String type = ""; int hops = 0;
+        while (true) {
+            c = (HttpURLConnection) https(url).openConnection(); c.setInstanceFollowRedirects(false); c.setConnectTimeout(20000); c.setReadTimeout(300000);
+            c.setRequestProperty("User-Agent", "MajesticView/17 (Android video app)");
+            int code = c.getResponseCode();
+            if (code >= 300 && code < 400 && c.getHeaderField("Location") != null && hops++ < 4) { url = new URL(new URL(url), c.getHeaderField("Location")).toString(); c.disconnect(); continue; }
+            if (code >= 400) throw new Exception(code == 429 ? "האתר מגביל כרגע הורדות — נסו שוב בעוד דקה" : "האתר החזיר שגיאה " + code);
+            type = c.getContentType() == null ? "" : c.getContentType().toLowerCase(Locale.ROOT); break;
+        }
+        Matcher ext = Pattern.compile("\\.(mp4|mov|webm|m4v|3gp|mkv|mp3|wav|m4a|aac|ogg|opus|flac|png|jpe?g|webp|gif)(\\?|$)", Pattern.CASE_INSENSITIVE).matcher(url);
+        String e = ext.find() ? ext.group(1).toLowerCase(Locale.ROOT) : type.contains("mp4") ? "mp4" : type.contains("webm") ? "webm" : type.contains("mpeg") ? "mp3" : type.contains("png") ? "png" : type.contains("jpeg") ? "jpg" : type.contains("webp") ? "webp" : type.contains("gif") ? "gif" : type.contains("ogg") ? "ogg" : type.contains("wav") ? "wav" : "";
+        if (e.isEmpty() || type.startsWith("text/")) throw new Exception("הקישור לא מוביל לקובץ תמונה / וידאו / שמע");
+        if (e.equals("jpeg")) e = "jpg";
+        String file = prefix + "-" + rnd(6).replaceAll("[^A-Za-z0-9]", "") + "." + e;
         File dir = new File(cache, "clips"); dir.mkdirs(); File out = new File(dir, file);
-        HttpURLConnection c = (HttpURLConnection) https(url).openConnection(); c.setConnectTimeout(20000); c.setReadTimeout(300000);
         long total = 0; try (InputStream in = c.getInputStream(); FileOutputStream o = new FileOutputStream(out)) { byte[] buf = new byte[65536]; int n; while ((n = in.read(buf)) > 0) { total += n; if (total > 400_000_000L) throw new Exception("קובץ גדול מדי"); o.write(buf, 0, n); } }
-        return new JSONObject().put("name", file).put("mime", e.matches("mp3|wav|m4a") ? "audio/" + (e.equals("mp3") ? "mpeg" : e) : e.matches("png|jpe?g|webp") ? "image/" + (e.startsWith("jp") ? "jpeg" : e) : "video/" + (e.equals("mov") ? "quicktime" : e)).put("bytes", total);
+        catch (Exception x) { out.delete(); throw x; } finally { c.disconnect(); }
+        String kind = e.matches("mp3|wav|m4a|aac|ogg|opus|flac") ? "audio" : e.matches("png|jpg|webp|gif") ? "image" : "video";
+        return new JSONObject().put("name", file).put("kind", kind).put("mime", kind + "/" + (e.equals("mp3") ? "mpeg" : e.equals("jpg") ? "jpeg" : e.equals("mov") ? "quicktime" : e)).put("bytes", total);
     }
 }

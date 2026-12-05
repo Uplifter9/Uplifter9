@@ -9,3 +9,4 @@ edge-tts>=6.1
 anthropic>=2,<3
 playwright>=1.50,<2
 pyjwt[crypto]>=2.8,<3
+yt-dlp>=2025.1

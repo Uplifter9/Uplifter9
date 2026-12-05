@@ -44,7 +44,8 @@ def inspect(url):
     except Exception:result['detail']='מטא-דאטה ציבורית לא זמינה; ההפניה נשמרה.'
     return result
 
-def download(url,destination,authorized=False):
+def download(url,destination,authorized=False,audio=False):
+    """audio=True keeps only the sound (song / effect / narration) as AAC in an .m4a container."""
     if authorized is not True:raise PermissionError('אשרו שהפלטפורמה מתירה הורדה ושיש לכם זכויות שימוש')
     info=identify(url);dest=Path(destination)
     # Only known extractors; no generic webpage extraction, cookies or credentials.
@@ -62,6 +63,13 @@ def download(url,destination,authorized=False):
         if not 0<f.stat().st_size<=MAX:raise ValueError('הסרטון גדול מ-100MB')
         if not any(s.get('codec_type')=='video' for s in probe(f)['streams']):raise ValueError('המקור אינו סרטון')
         # Normalize container and codecs for Android / browser. Bound output file size as well.
+        if audio:
+            try:
+                subprocess.run(['ffmpeg','-nostdin','-v','error','-y','-i',str(f),'-map','0:a:0','-vn','-c:a','aac','-b:a','192k','-movflags','+faststart','-f','mp4','-fs',str(MAX),str(dest)],check=True,timeout=180)
+                if not 0<dest.stat().st_size<MAX or not any(s.get('codec_type')=='audio' for s in probe(dest)['streams']):raise ValueError('אין פס קול בסרטון')
+            except subprocess.CalledProcessError:dest.unlink(missing_ok=True);raise ValueError('אין פס קול בסרטון')
+            except Exception:dest.unlink(missing_ok=True);raise
+            return {**info,'usage_rights_confirmed':True,'bytes':dest.stat().st_size,'kind':'audio'}
         try:
             subprocess.run(['ffmpeg','-nostdin','-v','error','-y','-i',str(f),'-map','0:v:0','-map','0:a:0?','-c:v','libx264','-preset','fast','-crf','23','-pix_fmt','yuv420p','-c:a','aac','-movflags','+faststart','-fs',str(MAX),str(dest)],check=True,timeout=180)
             if not 0<dest.stat().st_size<MAX or not any(s.get('codec_type')=='video' for s in probe(dest)['streams']):raise ValueError('Output too large or invalid')

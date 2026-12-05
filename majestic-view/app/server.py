@@ -272,10 +272,11 @@ def agent_asset_task(jid,p):
 def web_video_task(jid,p):
     try:
         status(jid,state='media',progress=15)
-        prov=web_video.download(p['url'],WORK/jid/'agent.mp4',p.get('authorized'))
+        audio=bool(p.get('audio')); name='agent.m4a' if audio else 'agent.mp4'
+        prov=web_video.download(p['url'],WORK/jid/name,p.get('authorized'),audio=audio)
         json_write(WORK/jid/'report.json',prov)
-        uid=uuid.uuid4().hex;(WORK/'uploads').mkdir(exist_ok=True);shutil.copyfile(WORK/jid/'agent.mp4',WORK/'uploads'/uid)
-        status(jid,state='done',progress=100,lab_files=['agent.mp4'],upload_id=uid,asset_kind='video',provenance=prov)
+        uid=uuid.uuid4().hex;(WORK/'uploads').mkdir(exist_ok=True);shutil.copyfile(WORK/jid/name,WORK/'uploads'/uid)
+        status(jid,state='done',progress=100,lab_files=[name],upload_id=uid,asset_kind='audio' if audio else 'video',provenance=prov)
     except Exception as e:status(jid,state='error',error=str(e)[:300])
 
 # ---- live browser: short-lived view tickets (so an <img> MJPEG stream / no-cors input can authenticate) ----
@@ -526,7 +527,21 @@ input,button{{box-sizing:border-box;width:100%;padding:14px;margin:8px 0;font:in
                 if path.endswith('/inspect'):return self.j(web_video.inspect(info['url']))
                 if b.get('authorized') is not True:raise PermissionError('אשרו שהפלטפורמה מתירה הורדה ושיש לכם זכויות שימוש')
                 jid=uuid.uuid4().hex;(WORK/jid).mkdir();jobs[jid]={'id':jid,'title':'ייבוא סרטון · '+info['provider'],'state':'queued','progress':0,'kind':'web_video'};status(jid)
-                threading.Thread(target=web_video_task,args=(jid,{'url':info['url'],'authorized':True}),daemon=True).start();return self.j(jobs[jid],202)
+                threading.Thread(target=web_video_task,args=(jid,{'url':info['url'],'authorized':True,'audio':b.get('audio') is True}),daemon=True).start();return self.j(jobs[jid],202)
+            if path=='/api/research':
+                from studio import research
+                if length>4096:raise ValueError('בקשה גדולה מדי')
+                b=json.loads(self.rfile.read(length) or b'{}');q=str(b.get('query',''))[:300]
+                out={'query':q}
+                if b.get('web',True):out.update(research.search(q,int(b.get('n',6)) if str(b.get('n','6')).isdigit() else 6,'en' if b.get('lang')=='en' else 'he'))
+                if b.get('images'):out['images']=research.images(q,8)
+                return self.j(out)
+            if path=='/api/web-media/fetch':
+                from studio import research
+                if length>4096:raise ValueError('בקשה גדולה מדי')
+                b=json.loads(self.rfile.read(length) or b'{}')
+                if b.get('kind') not in (None,'image','video','audio'):raise ValueError('Invalid kind')
+                return self.j(research.fetch_media(str(b.get('url','')),WORK/'uploads',b.get('kind')))
             if path.startswith('/api/siwc/'):
                 b=json.loads(self.rfile.read(length)) if length else {}
                 if path=='/api/siwc/start':

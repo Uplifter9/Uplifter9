@@ -150,3 +150,41 @@ new MutationObserver(ms => ms.forEach(m => m.addedNodes.forEach(n => {
   ws.forEach(w => { if (w._t || !w.closest('.bubble,.msg,#feed')) return; const x = document.createElement('button'); x.type = 'button'; x.className = 'wx'; x.textContent = '✕'; x.setAttribute('aria-label', 'סגור'); x.onclick = () => w.remove(); w.prepend(x);
     w._t = setTimeout(() => { w.style.transition = 'opacity .4s'; w.style.opacity = '0'; setTimeout(() => w.remove(), 450); }, w.querySelector('a,button:not(.wx)') ? 30000 : 9000); });
 }))).observe(document.body, { childList: true, subtree: true });
+
+/* ===== v17: the agent's internet tools in the chat — "חפש …", links to YouTube / TikTok / Instagram / Facebook / files ===== */
+window.MV17 = (() => {
+  const SOCIAL = /(^|\.)(youtube\.com|youtu\.be|tiktok\.com|instagram\.com|facebook\.com|vimeo\.com|x\.com|twitter\.com|reddit\.com|dailymotion\.com|dai\.ly)$/i;
+  const AUDIO_WORDS = /(סאונד|צליל|שיר|מוזיקה|אודיו|פסקול|רק את הקול|רק קול|audio|sound|song|music|mp3)/i;
+  const wait = ms => new Promise(r => setTimeout(r, ms));
+  function attach(kind, id, name) {
+    if (kind === 'audio') { S.musicId = id; S.musicName = name; } else S.images.push({ id, name });
+    renderAtt();
+  }
+  async function job(id) { for (;;) { await wait(1500); const st = await api('/api/jobs/' + id); if (st.state === 'done') return st; if (st.state === 'error') throw new Error(st.error || 'ההורדה נכשלה'); } }
+  async function link(url, text) {
+    const host = new URL(url).hostname, audio = AUDIO_WORDS.test(text);
+    if (SOCIAL.test(host)) {
+      if (!confirm(`להוריד ${audio ? 'את הסאונד' : 'את הסרטון'} מ-${host} ולשלב בסרטון?\n\nמותר רק כשיש לכם זכות להשתמש בתוכן (תוכן שלכם, ברישיון, או שהיוצר התיר) והפלטפורמה מתירה הורדה.`)) return null;
+      toast(`⬇️ מוריד מ-${host}…`);
+      const st = await job((await api('/api/web-video/download', { url, authorized: true, audio })).id);
+      attach(audio ? 'audio' : 'video', st.upload_id, (audio ? '🎵 ' : '🎞️ ') + host); return audio ? 'audio' : 'video';
+    }
+    toast('⬇️ מוריד את הקובץ…');
+    const r = await api('/api/web-media/fetch', { url }); attach(r.kind, r.upload_id, (r.kind === 'audio' ? '🎵 ' : r.kind === 'video' ? '🎞️ ' : '🖼️ ') + host); return r.kind;
+  }
+  async function search(q, bubble) {
+    const r = await api('/api/research', { query: q, images: true });
+    bubble.innerHTML = `<div class="who">🔎 חיפוש · ${esc(r.engine || '')}</div>` + (r.results || []).map(x => `<p><b><a href="${esc(x.url)}" target="_blank" rel="noopener">${esc(x.title)}</a></b><br><small>${esc(x.snippet || '')}</small></p>`).join('')
+      + ((r.images || []).length ? `<div class="refs17">${r.images.map((x, i) => `<figure><img src="${esc(x.url)}" alt="" loading="lazy" referrerpolicy="no-referrer"><figcaption>${esc(x.license)} · ${esc((x.author || '').slice(0, 30))}<button type="button" class="btn sec" data-i="${i}">📎 צרף</button></figcaption></figure>`).join('')}</div>` : '')
+      + '<p class="sub">אפשר לצרף תמונות ייחוס לסרטון, או לכתוב "תעשה סרטון על זה" — הסוכן ישתמש במידע עם המקורות.</p>';
+    bubble.querySelectorAll('[data-i]').forEach(b => b.onclick = async () => { b.disabled = true; try { const x = r.images[+b.dataset.i]; const f = await api('/api/web-media/fetch', { url: x.url, kind: 'image' }); attach('image', f.upload_id, '🖼️ ' + (x.title || 'תמונה').slice(0, 20)); b.textContent = '✓ צורף'; } catch (e) { b.disabled = false; toast(e.message); } });
+  }
+  async function pre(text) {
+    const m = text.match(/^(?:חפש|תחפש|חיפוש|search)\s*[:：]?\s+(.+)/i);
+    if (m) { addMsg('me', esc(text)); const b = addMsg('ai', '<p>🔎 מחפש ברשת…</p>'); try { await search(m[1], b); } catch (e) { b.innerHTML = `<div class="warn block">${esc(e.message)}</div>`; } return true; }
+    const urls = text.match(/https:\/\/[^\s<>"']+/g) || [];
+    for (const u of urls.slice(0, 5)) { try { await link(u, text); } catch (e) { toast(e.message); } }
+    return false;
+  }
+  return { pre, link, search };
+})();

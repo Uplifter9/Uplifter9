@@ -75,6 +75,7 @@ async function send(ev) {
   ev && ev.preventDefault(); const text = $('msg').value.trim(); if (!text) return $('msg').focus();
   if (S.busy) return toast('הסוכן עדיין עובד על הסרטון — רגע…');
   if (/^(סרטון חדש|חדש|new video)$/.test(text)) { newChat(); $('msg').value = ''; return; }
+  if (window.MV17 && !S.videoId) { $('send').disabled = true; let done = false; try { done = await MV17.pre(text); } finally { $('send').disabled = false; } if (done) { $('msg').value = ''; autosize(); return; } }
   addMsg('me', esc(text)); $('msg').value = ''; autosize(); $('send').disabled = true;
   const bubble = addMsg('ai', S.videoId ? '<p>מעדכן את הסרטון…</p>' : '<p>מבין את הבקשה…</p>');
   try {
@@ -374,7 +375,7 @@ document.addEventListener('DOMContentLoaded', async () => {
   $('mic').onclick = mic; $('newChat').onclick = newChat; $('ctxNew').onclick = e => { e.preventDefault(); newChat(); };
   $('provider').onchange = () => api('/api/connections/prefs', { video_provider: $('provider').value }).catch(() => { });
   $('attach').onchange = async e => {
-    for (const f of e.target.files) { try { if (f.type.startsWith('audio')) { S.musicId = await upload(f, '/api/upload'); S.musicName = f.name; } else { S.images.push({ id: await upload(f, '/api/upload-visual'), name: f.name }); } } catch (er) { toast(er.message); } }
+    for (const f of e.target.files) { try { if (f.type.startsWith('audio') || /\.(mp3|wav|m4a|aac|flac|ogg|opus|wma|aiff?)$/i.test(f.name)) { S.musicId = await upload(f, '/api/upload'); S.musicName = f.name; } else { S.images.push({ id: await upload(f, '/api/upload-visual'), name: f.name }); } } catch (er) { toast(er.message); } }
     e.target.value = ''; renderAtt();
   };
   document.querySelectorAll('.tab[data-view]').forEach(t => t.onclick = () => showView(t.dataset.view));

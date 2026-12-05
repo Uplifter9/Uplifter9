@@ -198,6 +198,7 @@ def parse(text, overrides=None):
          'fps': int(o.get('fps', 30 if quality <= 1080 else 24)),
          'watermark': o.get('watermark') is True or bool(tm_find(text, ['סימן מים', 'וואטרמרק', 'watermark'])) and not re.search(r'(בלי|ללא|without|no)\s+(סימן מים|וואטרמרק|watermark)', text, re.I), 'authorized': o.get('authorized') is True, 'use_llm': o.get('use_llm', True),
          'agent_mode': agent_mode, 'mode_auto': mode_auto, 'budget': (float(o['budget']) if isinstance(o.get('budget'), (int, float)) and o['budget'] > 0 else None), 'platform': str(o.get('platform') or '')[:30],
+         'research': bool(o.get('research')) or bool(re.search(r'(חפש|תחפש|מהאינטרנט|באינטרנט|מידע עדכני|ברשת|research|search the web)', full, re.I)),
          'caption_position': (o.get('caption_position') if o.get('caption_position') in ('top', 'middle', 'bottom', 'off') else ('top' if re.search(r'כתוביות\s*למעלה|captions?\s*(at\s*)?top', full, re.I) else 'middle' if re.search(r'כתוביות\s*באמצע', full) else 'off' if re.search(r'בלי\s*כתוביות|no\s*captions', full, re.I) else 'bottom'))}
     notes.append('קריינות: ' + {'none': 'ללא', 'auto': 'אוטומטי לפי סוג הסרטון', 'local': 'קול מקומי (eSpeak)', 'edge': 'קול טבעי חינמי' + (' (גבר)' if gender == 'male' else ''),
                                 'elevenlabs': 'ElevenLabs', 'cartesia': 'Cartesia'}[voice])
@@ -301,6 +302,14 @@ def build(s, config=None, use_llm=False, log=None, board_override=None):
     elif s['script']:
         source = 'script'
     elif use_llm and s.get('use_llm', True) and llm.available():
+        if s.get('research'):   # the agent looks things up first and gives the brain real facts with their sources
+            try:
+                from . import research
+                found = research.search(topic, 6, s['language'])['results']
+                if found:
+                    s = {**s, 'request': s['request'] + '\n\nFacts found on the web (use only what is relevant; never invent beyond them):\n' + '\n'.join(f"- {x['title']}: {x['snippet'][:300]} ({x['url']})" for x in found)}
+                    log('🔎 חיפוש ברשת: ' + ', '.join(x['title'] for x in found[:3]))
+            except Exception as e: warnings.append(f'החיפוש ברשת לא הצליח ({str(e)[:80]})')
         try:
             if chapters > 1:
                 title, heads = llm.chapter_outline(s['request'], s, chapters); board = []

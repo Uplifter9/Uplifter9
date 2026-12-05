@@ -209,7 +209,7 @@ public class MainActivity extends Activity {
         @JavascriptInterface public void engineCall(String cb, String method, String path, String body) {
             if (!allowed()) return;
             async(cb, () -> {
-                if (path == null || !path.matches("/api/(live/(open|input|state|ticket|control|accounts|upload|task|tasks|backends|backend|native|focus)|engine/health|providers|agent/chat|jobs/[a-f0-9]{32}(/control)?|credits|mcp/(presets|connect|disconnect|tool))")) throw new Exception("נתיב לא מורשה");
+                if (path == null || !path.matches("/api/(live/(open|input|state|ticket|control|accounts|upload|task|tasks|backends|backend|native|focus)|engine/health|providers|agent/chat|jobs/[a-f0-9]{32}(/control)?|credits|mcp/(presets|connect|disconnect|tool)|web-video/(inspect|download)|web-media/fetch|research)")) throw new Exception("נתיב לא מורשה");
                 Uri u = safeServer(store.get("server")); String tok = store.get("server_token");
                 if (u == null || tok == null) throw new Exception("לא חובר מנוע — לשונית עוד ← חיבור מנוע");
                 java.net.HttpURLConnection c = (java.net.HttpURLConnection) new java.net.URL(u.buildUpon().path(path).build().toString()).openConnection();
@@ -257,6 +257,8 @@ public class MainActivity extends Activity {
             final String k = "music".equals(kind) || "image".equals(kind) ? kind : "video", r = ratio != null && ratio.matches("\\d{1,2}:\\d{1,2}") ? ratio : "16:9";
             async(cb, () -> mcp.generate(id, k, prompt, Math.max(2, Math.min(20, seconds)), r).toString());
         }
+        /** A direct media link (image / video / audio) or a finished file on the paired engine, saved into the app cache. */
+        @JavascriptInterface public void fetchMedia(String cb, String url) { if (allowed() && url != null && url.length() < 2048) async(cb, () -> mcp.save(url, "web").toString()); }
         @JavascriptInterface public void mcpClearClips() { if (allowed()) { File d = new File(getCacheDir(), "clips"); File[] fs = d.listFiles(); if (fs != null) for (File f : fs) f.delete(); } }
         @JavascriptInterface public void hostedRemoveKey(String id) { if (allowed() && HostedDirect.known(id)) hosted.removeKey(id); }
         @JavascriptInterface public void hostedStart(String cb, String id) { if (allowed()) async(cb, () -> hosted.start(id).toString()); }
@@ -386,7 +388,7 @@ public class MainActivity extends Activity {
                 String name = u.getLastPathSegment(); Map<String, String> h = new HashMap<>(); h.put("Access-Control-Allow-Origin", "*"); h.put("Cache-Control", "no-store");
                 File f = name != null && name.matches("[a-z_]{2,20}-[A-Za-z0-9]{1,12}\\.[a-z0-9]{2,4}") ? new File(new File(getCacheDir(), "clips"), name) : null;
                 if (f == null || !f.isFile()) return new WebResourceResponse("text/plain", "utf-8", 404, "Not Found", h, new java.io.ByteArrayInputStream(new byte[0]));
-                String ext = name.substring(name.lastIndexOf('.') + 1); String mime = ext.matches("mp3") ? "audio/mpeg" : ext.matches("wav|m4a") ? "audio/" + ext : ext.matches("png|webp") ? "image/" + ext : ext.matches("jpe?g") ? "image/jpeg" : ext.equals("mov") ? "video/quicktime" : "video/" + ext;
+                String ext = name.substring(name.lastIndexOf('.') + 1); String mime = ext.matches("mp3") ? "audio/mpeg" : ext.matches("wav|m4a|aac|ogg|opus|flac") ? "audio/" + (ext.equals("m4a") ? "mp4" : ext) : ext.equals("gif") ? "image/gif" : ext.equals("3gp") ? "video/3gpp" : ext.equals("mkv") ? "video/x-matroska" : ext.matches("png|webp") ? "image/" + ext : ext.matches("jpe?g") ? "image/jpeg" : ext.equals("mov") ? "video/quicktime" : "video/" + ext;
                 try { return new WebResourceResponse(mime, null, 200, "OK", h, new FileInputStream(f)); } catch (Exception e) { return null; }
             }
             @Override public boolean shouldOverrideUrlLoading(WebView v, WebResourceRequest r) {
@@ -400,7 +402,13 @@ public class MainActivity extends Activity {
         web.setWebChromeClient(new WebChromeClient() {
             @Override public boolean onShowFileChooser(WebView v, ValueCallback<Uri[]> cb, FileChooserParams p) {
                 if (chooser != null) chooser.onReceiveValue(null); chooser = cb;
-                try { startActivityForResult(p.createIntent(), PICK); return true; } catch (Exception e) { chooser.onReceiveValue(null); chooser = null; return false; }
+                // Our own picker intent: several mime types (image + video + audio) and multiple files, which createIntent() does not do.
+                Intent pick = new Intent(Intent.ACTION_GET_CONTENT).addCategory(Intent.CATEGORY_OPENABLE).setType("*/*");
+                java.util.List<String> types = new ArrayList<>();
+                for (String t : p.getAcceptTypes()) for (String x : t.split(",")) { x = x.trim(); if (x.matches("[a-z]+/[a-z0-9.+*-]+")) types.add(x); else if (x.startsWith(".")) { String m = android.webkit.MimeTypeMap.getSingleton().getMimeTypeFromExtension(x.substring(1)); if (m != null) types.add(m); } }
+                if (!types.isEmpty()) pick.putExtra(Intent.EXTRA_MIME_TYPES, types.toArray(new String[0]));
+                if (p.getMode() == FileChooserParams.MODE_OPEN_MULTIPLE) pick.putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true);
+                try { startActivityForResult(Intent.createChooser(pick, "בחירת קבצים"), PICK); return true; } catch (Exception e) { chooser.onReceiveValue(null); chooser = null; return false; }
             }
             @Override public void onPermissionRequest(PermissionRequest request) {
                 runOnUiThread(() -> {
@@ -452,7 +460,14 @@ public class MainActivity extends Activity {
 
     @Override protected void onActivityResult(int request, int result, Intent data) {
         super.onActivityResult(request, result, data);
-        if (request == PICK && chooser != null) { chooser.onReceiveValue(WebChromeClient.FileChooserParams.parseResult(result, data)); chooser = null; }
+        if (request == PICK && chooser != null) {
+            Uri[] picked = null;
+            if (result == RESULT_OK && data != null) {
+                if (data.getClipData() != null) { ClipData cd = data.getClipData(); picked = new Uri[cd.getItemCount()]; for (int i = 0; i < cd.getItemCount(); i++) picked[i] = cd.getItemAt(i).getUri(); }
+                else if (data.getData() != null) picked = new Uri[]{data.getData()};
+            }
+            chooser.onReceiveValue(picked); chooser = null;
+        }
         if (request == VOICE) {
             String cb = voiceCb; voiceCb = null;
             ArrayList<String> r = data != null ? data.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS) : null;
