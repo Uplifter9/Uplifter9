@@ -1,0 +1,25 @@
+{
+  "_doc": "Official MCP servers per service, as published by each provider (checked December 2026 from the providers' own pages via web search; not live-tested with a real account). auth: oauth = the user signs in with their own account on the provider's page (no key is copied); key = an API key in the given header; stdio = a local command the engine runs (engine only, not the phone). Providers with no official MCP server are listed with url null and the reason, so the UI says so instead of pretending.",
+  "presets": {
+    "runway":     {"name": "Runway", "kind": "video", "url": "https://mcp.runwayml.com/mcp", "transport": "http", "auth": "oauth", "source": "help.runwayml.com — Connecting to Runway MCP"},
+    "elevenlabs": {"name": "ElevenLabs", "kind": "voice", "url": "https://api.elevenlabs.io/v1/mcp", "transport": "http", "auth": "oauth", "source": "elevenlabs.io/docs — Hosted MCP server", "note": "השרת המתארח מתמקד בניהול סוכנים; ייתכן שאין בו כל כלי הקול. הכלים יתגלו בחיבור."},
+    "cartesia":   {"name": "Cartesia", "kind": "voice", "url": "https://mcp.cartesia.ai/mcp", "transport": "http", "auth": "auto", "key_header": "Authorization", "key_prefix": "Bearer ", "key_env": "CARTESIA_API_KEY", "source": "docs.cartesia.ai — MCP", "stdio": {"command": "uvx", "args": ["cartesia-mcp"], "env_names": ["CARTESIA_API_KEY"]}},
+    "heygen":     {"name": "HeyGen", "kind": "video", "url": "https://mcp.heygen.com/mcp/v1/", "transport": "http", "auth": "oauth", "source": "heygen.com/docs/mcp", "note": "HeyGen מאשרת סוכנים חיצוניים לפי דומיין — ייתכן שיידרש אישור מהם."},
+    "replicate":  {"name": "Replicate", "kind": "video", "url": "https://mcp.replicate.com/sse", "transport": "sse", "auth": "oauth", "source": "replicate.com/docs/reference/mcp", "note": "דרך Replicate אפשר להגיע להרבה מודלים (גם Kling, Veo, MiniMax, Luma) לפי מה שזמין שם."},
+    "fal":        {"name": "fal", "kind": "video", "url": "https://mcp.fal.ai/mcp-relay", "transport": "http", "auth": "oauth", "source": "fal.ai/docs — MCP", "alt": {"url": "https://mcp.fal.ai/mcp", "auth": "key", "key_header": "Authorization", "key_prefix": "Bearer ", "key_env": "FAL_KEY"}, "note": "דרך fal אפשר להגיע להרבה מודלי וידאו (Kling, Veo, MiniMax, Luma ועוד) לפי מה שזמין שם."},
+    "ideogram":   {"name": "Ideogram", "kind": "image", "url": "https://mcp.ideogram.ai/mcp", "transport": "http", "auth": "oauth", "source": "ideogram.ai/features/mcp"},
+    "leonardo":   {"name": "Leonardo", "kind": "image", "url": "https://mcp.leonardo.ai/v2/mcp", "transport": "http", "auth": "oauth", "source": "docs.leonardo.ai — Connect to Leonardo.Ai MCP"},
+    "higgsfield": {"name": "Higgsfield", "kind": "video", "url": "https://mcp.higgsfield.ai/mcp", "transport": "http", "auth": "oauth", "source": "higgsfield.ai/mcp (מקורות משניים; לא אומת בדף הרשמי)"},
+    "suno":       {"name": "Suno", "kind": "music", "url": "https://api.suno.com/mcp", "transport": "http", "auth": "oauth", "source": "suno.com/mcp", "note": "בטא — רק למשתמשים שאושרו אצל Suno."},
+    "minimax":    {"name": "MiniMax Hailuo", "kind": "video", "url": null, "transport": "stdio", "auth": "stdio", "source": "pypi.org/project/minimax-mcp (רשמי)", "stdio": {"command": "uvx", "args": ["minimax-mcp", "-y"], "env_names": ["MINIMAX_API_KEY", "MINIMAX_API_HOST"]}, "note": "שרת מקומי בלבד — רץ במנוע, לא בטלפון. צריך מפתח MiniMax."},
+    "veo":        {"name": "Google Veo", "kind": "video", "url": null, "transport": "stdio", "auth": "stdio", "source": "Google Cloud vertex-ai-creative-studio — mcp-genmedia (ניסיוני, לא מוצר נתמך)", "stdio": {"command": "mcp-veo-go", "args": [], "env_names": ["PROJECT_ID", "GENMEDIA_BUCKET"]}, "note": "דורש פרויקט Google Cloud עם Vertex AI. אפשר גם Veo דרך fal או Replicate."},
+    "kling":      {"name": "Kling", "kind": "video", "url": null, "reason": "אין ל-Kling שרת MCP רשמי. אפשר Kling דרך fal או Replicate (MCP), או בדפדפן."},
+    "luma":       {"name": "Luma", "kind": "video", "url": null, "reason": "אין ל-Luma (Dream Machine) שרת MCP רשמי ליצירת וידאו. אפשר דרך fal או Replicate, או בדפדפן."},
+    "sora":       {"name": "Sora", "kind": "video", "url": null, "reason": "אין שרת MCP רשמי ל-Sora. בדפדפן."},
+    "meta":       {"name": "Meta AI", "kind": "video", "url": null, "reason": "אין שרת MCP רשמי. בדפדפן."},
+    "pika":       {"name": "Pika", "kind": "video", "url": null, "reason": "אין שרת MCP רשמי. בדפדפן או דרך fal."},
+    "midjourney": {"name": "Midjourney", "kind": "image", "url": null, "reason": "אין שרת MCP רשמי."},
+    "grok_imagine": {"name": "Grok Imagine", "kind": "video", "url": null, "reason": "אין שרת MCP רשמי. בדפדפן."},
+    "udio":       {"name": "Udio", "kind": "music", "url": null, "reason": "אין שרת MCP רשמי. בדפדפן."}
+  }
+}

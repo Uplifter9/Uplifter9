@@ -93,6 +93,9 @@ def prompt_settings(body):
     for k,allowed in (('format',formats.FORMATS),('mode',formats.MODES),('theme',formats.THEMES_HE)):
         if o.get(k) and o[k] not in allowed:raise ValueError('Invalid '+k)
     if o.get('ratio') and o['ratio'] not in ('9:16','16:9','1:1','4:5'):raise ValueError('Invalid ratio')
+    if o.get('agent_mode') and o['agent_mode'] not in ('auto','custom'):raise ValueError('Invalid agent_mode')
+    if o.get('budget') is not None and (not isinstance(o['budget'],(int,float)) or not 0<=o['budget']<=1e7):raise ValueError('Invalid budget')
+    if o.get('seconds') is not None and (not isinstance(o['seconds'],(int,float)) or not 3<=o['seconds']<=4*3600):raise ValueError('Invalid duration')
     if o.get('resolution') and int(o['resolution']) not in (360,480,720,1080,2160):raise ValueError('Invalid resolution')
     if o.get('voice') and o['voice'] not in ('none','auto','edge','local','elevenlabs','cartesia'):raise ValueError('Invalid voice')
     if o.get('route') and o['route'] not in ('auto','mcp','browser','api'):raise ValueError('Invalid route')
@@ -118,7 +121,11 @@ def produce(jid,project,s,out,plan=None):
     """Shared by new videos and chat edits: photos -> generative shots -> render -> sound -> extras."""
     log=lambda m:status(jid,stage_note=str(m)[:200])
     status(jid,state='media',progress=12)
-    from studio import orchestra
+    from studio import orchestra, jobctl, credits
+    ctl=jobctl.get(jid); budget=credits.Budget(s.get('budget'))
+    json_write(out/'plan_project.json',project);json_write(out/'agent_settings.json',{k:v for k,v in s.items() if k not in ('images',)})
+    ctl.on_change=lambda st:status(jid,control=st,budget=budget.state())
+    status(jid,control=ctl.state,budget=budget.state())
     board=orchestra.Board(orchestra.steps_for(project,s),lambda st:status(jid,steps=st))
     board.on_change([dict(x) for x in board.steps])
     if board.get('photos'):board.set('photos',state='running')
@@ -129,12 +136,17 @@ def produce(jid,project,s,out,plan=None):
         if sc.get('generate') and not sc['generate'].get('route'):sc['generate']['route']=agent.choose(routes(),sc['generate']['provider'],s.get('route','auto'))
     if any(sc.get('generate') for sc in project['scenes']) or (board.get('music') or {}).get('provider')=='suno':
         status(jid,state='media',progress=15)
-        gen_report=orchestra.run(project,out,routes(),s,lambda sc,g,route:longform.generate_scene(sc,g,out,routes(),route,project),board,log)
+        gen_report=orchestra.run(project,out,routes(),s,lambda sc,g,route:longform.generate_scene(sc,g,out,routes(),route,project),board,log,ctl=ctl,budget=budget)
+        status(jid,budget=budget.state())
+    ctl.checkpoint()
     if board.get('music') and board.get('music')['state']=='pending':board.set('music',state='running')
     if board.get('voice'):board.set('voice',state='running')
     board.set('render',state='running')
-    def prog(stage,chapters_done,chapters_total):status(jid,state=stage,progress=20+int(70*chapters_done/max(1,chapters_total)),chapters_done=chapters_done,chapters_total=chapters_total)
+    def prog(stage,chapters_done,chapters_total):
+        ctl.checkpoint();status(jid,state=stage,progress=20+int(70*chapters_done/max(1,chapters_total)),chapters_done=chapters_done,chapters_total=chapters_total)
     try:rep=longform.render_project(project,out,allow_paid=s.get('authorized') is True,progress=prog)
+    except jobctl.Stopped:
+        board.set('render',state='stopped');raise
     except Exception:
         board.set('render',state='error');raise
     for k in ('music','voice'):
@@ -146,6 +158,11 @@ def produce(jid,project,s,out,plan=None):
     json_write(out/'report.json',rep); json_write(out/'agent_settings.json',{k:v for k,v in s.items() if k not in ('images',)})
     status(jid,state='done',progress=100,report=rep,video=f'/files/{jid}/final.mp4?v={int(__import__("time").time())}',captions=f'/files/{jid}/captions.srt',thumbnail=f'/files/{jid}/thumbnail.jpg',plan=plan or jobs[jid].get('plan'))
 
+def job_failed(e):
+    from studio import jobctl
+    if isinstance(e,jobctl.Stopped):return {'state':'stopped','control':'stopped','error':None,'stage_note':'ההפקה נעצרה. השוטים שכבר נוצרו נשמרו — "המשך" יפיק שוב בלי לשלם עליהם שוב.'}
+    return {'state':'error','error':str(e)[:600]}
+
 def run_prompt_job(jid,s):
     out=WORK/jid
     with gate:
@@ -154,7 +171,21 @@ def run_prompt_job(jid,s):
             project,plan=prompt_agent.build(s,routes(),use_llm=True,log=lambda m:status(jid,stage_note=m))
             status(jid,state='planning',progress=10,plan=plan)
             produce(jid,project,s,out,plan)
-        except Exception as e:status(jid,state='error',error=str(e)[:600])
+        except Exception as e:status(jid,**job_failed(e))
+        finally:
+            from studio import jobctl;jobctl.drop(jid)
+
+def run_resume_job(jid):
+    """Continue a stopped production: shots already generated are reused from disk (generate_scene caches them)."""
+    out=WORK/jid
+    with gate:
+        try:
+            s=json.loads((out/'agent_settings.json').read_text(encoding='utf-8')) if (out/'agent_settings.json').exists() else {}
+            project=json.loads((out/'plan_project.json').read_text(encoding='utf-8')) if (out/'plan_project.json').exists() else json.loads((out/'project.json').read_text(encoding='utf-8'))
+            produce(jid,project,s,out)
+        except Exception as e:status(jid,**job_failed(e))
+        finally:
+            from studio import jobctl;jobctl.drop(jid)
 
 def run_edit_job(jid,instruction):
     out=WORK/jid
@@ -168,7 +199,9 @@ def run_edit_job(jid,instruction):
             status(jid,state='planning',progress=6,reply=reply,edits=(jobs[jid].get('edits') or [])+[{'text':instruction,'reply':reply}])
             produce(jid,project,s,out)
             status(jid,reply=reply)
-        except Exception as e:status(jid,state='error',error=str(e)[:600])
+        except Exception as e:status(jid,**job_failed(e))
+        finally:
+            from studio import jobctl;jobctl.drop(jid)
 
 def run_job(jid,p):
     out=WORK/jid
@@ -397,6 +430,14 @@ input,button{{box-sizing:border-box;width:100%;padding:14px;margin:8px 0;font:in
             q=parse_qs(urlsplit(self.path).query)
             if not (self.local() or live_ticket_ok(q.get('t',[''])[0])):return self.j({'error':'נדרש כרטיס צפייה'},403)
             return self.live_stream(path.endswith('stream'),q)
+        if path=='/api/mcp/callback':   # the provider's sign-in page sends the browser back here; only a state we issued is accepted
+            from studio import mcp_hub
+            import html as _h
+            q=parse_qs(urlsplit(self.path).query)
+            try:svc=mcp_hub.callback(q.get('code',[''])[0],q.get('state',[''])[0]);msg='✅ החיבור ל-'+_h.escape(mcp_hub.PRESETS.get(svc,{}).get('name',svc))+' התקבל. אפשר לסגור את החלון ולחזור לסטודיו.'
+            except Exception as e:msg='❌ '+_h.escape(str(e)[:200])
+            body="<!doctype html><html lang=he dir=rtl><meta charset=utf-8><meta name=viewport content='width=device-width,initial-scale=1'><title>Majestic View</title><body style='font:18px system-ui;background:#0b0d1a;color:#f4f2ff;display:grid;place-items:center;min-height:90vh'><p>"+msg+"</p></body></html>"
+            return self.send_bytes(body.encode(),'text/html; charset=utf-8')
         # the phone plays a finished video with a short-lived view ticket (a <video> tag cannot send the Bearer token)
         ticket_file=path.startswith('/files/') and path.endswith(('/final.mp4','/thumbnail.jpg')) and live_ticket_ok(parse_qs(urlsplit(self.path).query).get('t',[''])[0])
         if not self.local() and not ticket_file:
@@ -406,6 +447,9 @@ input,button{{box-sizing:border-box;width:100%;padding:14px;margin:8px 0;font:in
             from studio.engine_health import health
             return self.j(health(remote_paired=not self.is_loopback_host()))
         if path=='/api/providers':return self.j(provider_registry.public())
+        if path=='/api/mcp/presets':
+            from studio import mcp_hub
+            return self.j({'presets':mcp_hub.listing(connections.get().get('services',{}))})
         if path=='/api/agent/catalog':return self.j(agent.catalog(routes()))
         if path=='/api/formats':return self.j(formats.public_catalog())
         if path=='/api/connections':
@@ -431,6 +475,11 @@ input,button{{box-sizing:border-box;width:100%;padding:14px;margin:8px 0;font:in
             except Exception as e:return self.j({'error':str(e)[:300]},400)
         if path=='/api/readiness':return self.j(ext.readiness())
         if path=='/api/balances':return self.j(balances(routes().get('balances',{})))
+        if path=='/api/credits':
+            from studio import credits
+            try:live=balances(routes().get('balances',{}))
+            except Exception:live=[]
+            return self.j({'credits':credits.snapshot(live=live)})
         if path=='/api/status':return self.j({'routes':{k:[r for r,s in v.items() if isinstance(s,dict) and s.get('enabled')] for k,v in routes().items() if k not in ('director','balances')},'director':bool(routes().get('director',{}).get('enabled')),'tts':{k:bool(os.getenv(k.upper()+'_API_KEY') and os.getenv(k.upper()+'_VOICE_ID')) for k in ('elevenlabs','cartesia')}})
         if path=='/api/jobs':
             return self.j([json.loads(x.read_text()) for x in sorted(WORK.glob('*/status.json'),key=lambda x:x.stat().st_mtime,reverse=True)][:50])
@@ -549,6 +598,46 @@ input,button{{box-sizing:border-box;width:100%;padding:14px;margin:8px 0;font:in
                     if b.get('video_provider') in connections.SERVICES:ch['video_provider']=b['video_provider']
                     connections.update(**ch);return self.j({'ok':True})
                 raise ValueError('Invalid request')
+            m=re.fullmatch(r'/api/jobs/([a-f0-9]{32})/control',path)
+            if m:
+                b=json.loads(self.rfile.read(length) or b'{}') if 0<length<4096 else {}
+                from studio import jobctl
+                jid=m[1]; act=b.get('action')
+                if act=='continue':
+                    st=jobs.get(jid) or (json.loads((WORK/jid/'status.json').read_text()) if (WORK/jid/'status.json').is_file() else None)
+                    if not st or st.get('state')!='stopped' or not (WORK/jid/'project.json').is_file():raise ValueError('אין הפקה עצורה להמשך')
+                    jobs[jid]=st;status(jid,state='queued',progress=0,control='running');threading.Thread(target=run_resume_job,args=(jid,),daemon=True).start();return self.j(jobs[jid],202)
+                ctl=jobctl.get(jid,create=False)
+                if not ctl:raise ValueError('ההפקה כבר לא רצה')
+                if act not in ('pause','resume','stop'):raise ValueError('Invalid action')
+                getattr(ctl,act)();return self.j({'ok':True,'control':ctl.state})
+            if path.startswith('/api/mcp/'):
+                b=json.loads(self.rfile.read(length) or b'{}') if 0<length<4096 else {}
+                from studio import mcp_hub
+                svc=str(b.get('service',''))
+                if svc not in mcp_hub.PRESETS:raise ValueError('שירות לא מוכר')
+                if path=='/api/mcp/connect':
+                    extra=os.getenv('MV_TRUSTED_PROXY_HOST','')
+                    redirect=f"http://{self.headers.get('Host','127.0.0.1:8765')}/api/mcp/callback" if self.is_loopback_host() else f'https://{extra}/api/mcp/callback'
+                    if b.get('key'):
+                        p_=mcp_hub.PRESETS[svc]; env=(p_.get('alt') or {}).get('key_env') or p_.get('key_env')
+                        if not env:raise ValueError('לשירות הזה אין התחברות במפתח — התחברו עם החשבון')
+                        val=str(b['key']).strip()
+                        if not re.fullmatch(r'[\x21-\x7e]{8,400}',val):raise ValueError('מפתח לא תקין')
+                        connections.set_env_secret(env,val)
+                    return self.j(mcp_hub.connect(svc,redirect,mode=b.get('mode') if b.get('mode') in ('key','stdio') else ('key' if b.get('key') else None)))
+                if path=='/api/mcp/disconnect':mcp_hub.disconnect(svc);return self.j({'ok':True})
+                if path=='/api/mcp/tool':
+                    st=connections.service_state(svc).get('mcp') or {}
+                    if b.get('tool') not in (st.get('tools') or []):raise ValueError('כלי לא מוכר')
+                    connections.set_service(svc,mcp={**st,'tool':b['tool']});return self.j({'ok':True})
+                raise ValueError('Invalid request')
+            if path=='/api/credits':
+                b=json.loads(self.rfile.read(length) or b'{}') if 0<length<4096 else {}
+                from studio import credits
+                num=lambda k:(float(b[k]) if isinstance(b.get(k),(int,float)) and 0<=b[k]<=1e9 else None)
+                credits.set_balance(str(b.get('provider','')),num('balance'),num('full'),num('cost_per_clip'),b.get('unit'))
+                return self.j({'credits':credits.snapshot()})
             if path=='/api/agent/chat':
                 if not 0<length<200000:raise ValueError('Invalid request')
                 body=json.loads(self.rfile.read(length)); vid=body.get('video_id'); msg=str(body.get('message','')).strip()

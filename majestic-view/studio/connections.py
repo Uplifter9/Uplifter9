@@ -32,16 +32,21 @@ SERVICES = {
     'meta':     {'kind': 'video', 'name': 'Meta AI', 'env': None, 'site': 'https://www.meta.ai/', 'login': 'https://www.meta.ai/', 'domain': 'meta.ai', 'routes': ['browser', 'mcp']},
     'sora':     {'kind': 'video', 'name': 'Sora (OpenAI)', 'env': 'OPENAI_API_KEY', 'site': 'https://sora.com/', 'login': 'https://sora.com/', 'domain': 'sora.com', 'routes': ['browser', 'mcp', 'api']},
     'grok_imagine': {'kind': 'video', 'name': 'Grok Imagine', 'env': 'XAI_API_KEY', 'site': 'https://grok.com/imagine', 'login': 'https://grok.com/', 'domain': 'grok.com', 'routes': ['browser', 'mcp']},
+    # Model hubs / more video services, reached through their official MCP servers (sign in with your own account)
+    'fal':      {'kind': 'video', 'name': 'fal (Kling, Veo, MiniMax, Luma ועוד)', 'env': 'FAL_KEY', 'site': 'https://fal.ai/', 'routes': ['mcp']},
+    'replicate': {'kind': 'video', 'name': 'Replicate (מודלים רבים)', 'env': 'REPLICATE_API_TOKEN', 'site': 'https://replicate.com/', 'routes': ['mcp']},
+    'heygen':   {'kind': 'video', 'name': 'HeyGen (אווטארים)', 'env': None, 'site': 'https://www.heygen.com/', 'routes': ['mcp']},
+    'higgsfield': {'kind': 'video', 'name': 'Higgsfield', 'env': None, 'site': 'https://higgsfield.ai/', 'routes': ['mcp']},
     # Images
     'midjourney': {'kind': 'image', 'name': 'Midjourney', 'env': None, 'site': 'https://www.midjourney.com/', 'login': 'https://www.midjourney.com/', 'domain': 'midjourney.com', 'routes': ['browser'],
                    'warning': 'תנאי השימוש של Midjourney אוסרים אוטומציה של החשבון. השימוש בדפדפן האוטונומי כאן באחריותך.'},
-    'ideogram': {'kind': 'image', 'name': 'Ideogram', 'env': 'IDEOGRAM_API_KEY', 'site': 'https://ideogram.ai/', 'login': 'https://ideogram.ai/login', 'domain': 'ideogram.ai', 'routes': ['browser', 'api']},
-    'leonardo': {'kind': 'image', 'name': 'Leonardo', 'env': 'LEONARDO_API_KEY', 'site': 'https://app.leonardo.ai/', 'login': 'https://app.leonardo.ai/', 'domain': 'leonardo.ai', 'routes': ['browser', 'api']},
+    'ideogram': {'kind': 'image', 'name': 'Ideogram', 'env': 'IDEOGRAM_API_KEY', 'site': 'https://ideogram.ai/', 'login': 'https://ideogram.ai/login', 'domain': 'ideogram.ai', 'routes': ['browser', 'api', 'mcp']},
+    'leonardo': {'kind': 'image', 'name': 'Leonardo', 'env': 'LEONARDO_API_KEY', 'site': 'https://app.leonardo.ai/', 'login': 'https://app.leonardo.ai/', 'domain': 'leonardo.ai', 'routes': ['browser', 'api', 'mcp']},
     # Music / voice / sound
     'suno':     {'kind': 'music', 'name': 'Suno', 'env': None, 'site': 'https://suno.com/create', 'login': 'https://suno.com/create', 'domain': 'suno.com', 'routes': ['browser', 'mcp']},
     'udio':     {'kind': 'music', 'name': 'Udio', 'env': None, 'site': 'https://www.udio.com/', 'login': 'https://www.udio.com/', 'domain': 'udio.com', 'routes': ['browser']},
     'elevenlabs': {'kind': 'voice', 'name': 'ElevenLabs (קול, מוזיקה, אפקטים)', 'env': 'ELEVENLABS_API_KEY', 'site': 'https://elevenlabs.io/app/settings/api-keys', 'login': 'https://elevenlabs.io/app', 'domain': 'elevenlabs.io', 'routes': ['api', 'browser', 'mcp']},
-    'cartesia': {'kind': 'voice', 'name': 'Cartesia', 'env': 'CARTESIA_API_KEY', 'site': 'https://play.cartesia.ai/keys', 'login': 'https://play.cartesia.ai/', 'domain': 'cartesia.ai', 'routes': ['api']},
+    'cartesia': {'kind': 'voice', 'name': 'Cartesia', 'env': 'CARTESIA_API_KEY', 'site': 'https://play.cartesia.ai/keys', 'login': 'https://play.cartesia.ai/', 'domain': 'cartesia.ai', 'routes': ['api', 'mcp']},
     # Free stock
     'pexels':   {'kind': 'stock', 'name': 'Pexels (תמונות/וידאו חינם)', 'env': 'PEXELS_API_KEY', 'site': 'https://www.pexels.com/api/', 'routes': ['api']},
 }

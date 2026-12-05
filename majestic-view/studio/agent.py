@@ -15,6 +15,9 @@ def readiness(config,provider,route):
     if route=='api' and provider in connections.SERVICES and connections.SERVICES[provider].get('env') and connections.has_key(provider) and config.get(provider,{}).get('api',{}).get('enabled'):
         return True,'API key stored; endpoint configured'
     spec=config.get(provider,{}).get(route,{})
+    if route=='mcp' and spec.get('hub'):
+        from . import mcp_hub
+        return mcp_hub.ready(provider,spec)
     if route=='api' and provider in ('elevenlabs','cartesia'):
         p=provider.upper();return (True,'API credentials present; live call not tested') if os.getenv(p+'_API_KEY') and os.getenv(p+'_VOICE_ID') else (False,'API key and voice ID required')
     if route=='api' and provider=='elevenlabs_music':return (bool(os.getenv('ELEVENLABS_API_KEY')),'Requires ElevenLabs API key')
@@ -72,17 +75,8 @@ async def discover(config,provider):
     if provider not in SITES:raise ValueError('Unknown provider')
     spec=config.get(provider,{}).get('mcp',{})
     if not spec.get('enabled') or not installed('mcp'):raise ValueError('Enable configured MCP and install SDK first')
-    from mcp import ClientSession, StdioServerParameters
-    if spec.get('transport','stdio')=='stdio':
-        from mcp.client.stdio import stdio_client
-        params=StdioServerParameters(command=spec['command'],args=spec.get('args',[]),env={k:os.environ[k] for k in ['PATH','HOME','SYSTEMROOT','TEMP','TMP']+spec.get('env_names',[]) if k in os.environ})
-        async with stdio_client(params) as (r,w):
-            async with ClientSession(r,w) as session:
-                await session.initialize();result=await session.list_tools()
-    else:
-        from mcp.client.streamable_http import streamablehttp_client
-        public_url(spec['url'],spec['allowed_hosts'])
-        async with streamablehttp_client(spec['url'],headers={k:os.environ[v] for k,v in spec.get('headers_env',{}).items()}) as (r,w,_):
-            async with ClientSession(r,w) as session:
-                await session.initialize();result=await session.list_tools()
-    return [{'name':t.name,'description':(t.description or '')[:1000],'inputSchema':t.inputSchema} for t in result.tools][:100]
+    from .mcp_hub import open_session
+    if spec.get('transport','stdio')!='stdio': public_url(spec['url'],spec['allowed_hosts'])
+    async with open_session(spec,provider) as session:
+        result=await session.list_tools()
+    return [{'name':t.name,'description':(t.description or '')[:1000],'inputSchema':getattr(t,'input_schema',None) or getattr(t,'inputSchema',None)} for t in result.tools][:100]

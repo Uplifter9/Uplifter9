@@ -106,7 +106,7 @@ MODES = {
 
 THEMES_HE = {'midnight': 'חצות סגול', 'ocean': 'אוקיינוס', 'sunset': 'שקיעה', 'mint': 'מנטה', 'candy': 'סוכריה', 'gold': 'זהב', 'mono': 'מונוכרום'}
 
-VIDEO_PROVIDERS = {'meta': 'Meta AI', 'veo': 'Google Veo', 'kling': 'Kling', 'runway': 'Runway', 'minimax': 'MiniMax Hailuo', 'grok': 'Grok', 'sora': 'Sora', 'midjourney': 'Midjourney'}
+VIDEO_PROVIDERS = {'meta': 'Meta AI', 'veo': 'Google Veo', 'kling': 'Kling', 'runway': 'Runway', 'minimax': 'MiniMax Hailuo', 'grok': 'Grok', 'sora': 'Sora', 'midjourney': 'Midjourney', 'fal': 'fal', 'replicate': 'Replicate', 'heygen': 'HeyGen', 'higgsfield': 'Higgsfield', 'luma': 'Luma', 'pika': 'Pika'}
 
 
 def public_catalog():

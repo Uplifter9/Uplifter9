@@ -46,6 +46,9 @@ def generate_scene(sc, g, out, config, route, project):
     if route == 'browser':
         from .browser_agent import AGENT
         path = AGENT.generate(g['provider'], g['prompt'], target.with_suffix('.mp4'), 'video')['path']
+    elif route == 'mcp' and (config.get(g['provider'], {}).get('mcp') or {}).get('hub'):
+        from . import mcp_hub
+        path = mcp_hub.generate(g['provider'], config[g['provider']]['mcp'], {'prompt': g['prompt'], 'seconds': sc['duration_seconds'], 'ratio': project['ratio']}, target.with_suffix('.mp4'), 'video')
     else:
         path = provider_media(config, g['provider'], route, {'prompt': g['prompt'], 'title': project['title'], 'duration': sc['duration_seconds'], 'ratio': project['ratio']}, target, True)
     if not any(x['codec_type'] == 'video' for x in probe(path)['streams']): raise ValueError('הספק לא החזיר וידאו')

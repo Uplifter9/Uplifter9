@@ -83,8 +83,11 @@ def _music_prompt(project, s):
     return f"{mood} instrumental soundtrack for a video about {s.get('topic') or project.get('title')}, no vocals"[:400]
 
 
-def run(project, out, config, s, gen_one, board, log=print, browser=None):
-    """Run the media sub-agents in parallel. gen_one(sc, g, route) -> path (raises on failure)."""
+def run(project, out, config, s, gen_one, board, log=print, browser=None, ctl=None, budget=None):
+    """Run the media sub-agents in parallel. gen_one(sc, g, route) -> path (raises on failure).
+    ctl: jobctl.Control (pause / stop). budget: credits.Budget (cap on expected credits for this production)."""
+    from . import credits, jobctl
+    ctl = ctl or jobctl.NONE; budget = budget or credits.Budget(s.get('budget'))
     authorized = s.get('authorized') is True
     groups = {}
     for sc in project['scenes']:
@@ -100,16 +103,29 @@ def run(project, out, config, s, gen_one, board, log=print, browser=None):
                 with rlock: report.append({'scene': sc['id'], 'provider': provider, 'state': 'fallback_code', 'error': stop_reason})
                 failed += 1; continue
             board.set(sid, detail=f"שוט {done + failed + 1}/{len(scenes)} · {route}")
+            price = credits.cost(provider, sc.get('duration_seconds', 5)); taken = False
+            cached = Path(out) / 'generated' / f"{sc['id']}.media"
+            if cached.exists() and cached.stat().st_size > 0:   # made before a pause / stop: reuse, no new charge
+                sc['clip'] = str(cached); sc['clip_fit'] = 'cover'; sc['source_provenance'] = {'provider': provider, 'route': route, 'prompt': g['prompt'], 'reused': True}
+                done += 1; board.set(sid, done=done)
+                with rlock: report.append({'scene': sc['id'], 'provider': provider, 'state': 'generated', 'reused': True})
+                continue
             try:
                 if not authorized: raise PermissionError('נדרש אישור הוצאה')
+                ctl.checkpoint()
+                if credits.affordable(provider, sc.get('duration_seconds', 5)) is False: raise PermissionError(f'נגמרו הקרדיטים ב-{NAMES.get(provider, provider)}')
+                if not budget.take(price): raise PermissionError('התקציב שהגדרתם להפקה נגמר')
+                taken = True
                 path = gen_one(sc, g, route)
+                credits.spend(provider, price, sc['id'])
                 sc['clip'] = str(path); sc['clip_fit'] = 'cover'; sc['source_provenance'] = {'provider': provider, 'route': route, 'prompt': g['prompt']}
                 done += 1; board.set(sid, done=done)
                 with rlock: report.append({'scene': sc['id'], 'provider': provider, 'state': 'generated'})
                 log(f"{sc['id']}: {NAMES.get(provider, provider)} ✓")
             except Exception as e:
                 failed += 1; msg = str(e)[:240]
-                if isinstance(e, PermissionError) or type(e).__name__ == 'NeedUser' or re.search(r'התחבר|sign.?in|log.?in|captcha|אנוש', msg, re.I): stop_reason = msg
+                if taken and not isinstance(e, jobctl.Stopped): budget.give_back(price)   # failed at the provider: nothing (expected) was spent
+                if isinstance(e, (PermissionError, jobctl.Stopped)) or type(e).__name__ == 'NeedUser' or re.search(r'התחבר|sign.?in|log.?in|captcha|אנוש', msg, re.I): stop_reason = msg
                 with rlock: report.append({'scene': sc['id'], 'provider': provider, 'state': 'fallback_code', 'error': msg})
                 log(f"{sc['id']}: {NAMES.get(provider, provider)} נכשל — גרסת קוד ({msg[:100]})")
         board.set(sid, state='done' if not failed else ('partial' if done else 'fallback'), detail=(f'{done} נוצרו' + (f', {failed} בקוד' if failed else '')) + (f' · {stop_reason[:80]}' if stop_reason else ''), ended=time.time())
@@ -120,11 +136,15 @@ def run(project, out, config, s, gen_one, board, log=print, browser=None):
         board.set('music', state='running', started=time.time())
         try:
             if not authorized: raise PermissionError('Suno צורך קרדיטים — נדרש אישור הוצאה')
+            ctl.checkpoint()
+            if credits.affordable('suno') is False: raise PermissionError('נגמרו הקרדיטים ב-Suno')
+            if not budget.take(credits.cost('suno')): raise PermissionError('התקציב שהגדרתם להפקה נגמר')
             ag = browser
             if ag is None:
                 from .browser_agent import AGENT as ag
             target = Path(out) / 'music' / 'suno.mp3'; target.parent.mkdir(parents=True, exist_ok=True)
             res = ag.generate('suno', _music_prompt(project, s), target, 'music')
+            credits.spend('suno', credits.cost('suno'), 'music')
             project.setdefault('audio', {})['music_file'] = str(res['path']); board.set('music', state='done', detail='השיר מ-Suno נכנס לפסקול', ended=time.time())
             with rlock: report.append({'scene': 'music', 'provider': 'suno', 'state': 'generated'})
         except Exception as e:

@@ -62,23 +62,13 @@ def api_fetch(spec,target,allow_paid):
     return download(file_url,target,hosts,spec.get('max_bytes',500_000_000),file_headers)
 
 async def mcp_call(spec):
-    from mcp import ClientSession, StdioServerParameters
-    if spec.get('transport','stdio')=='stdio':
-        from mcp.client.stdio import stdio_client
-        # Only explicitly configured trusted server commands, never tool-result commands.
-        env={k:os.environ[k] for k in ['PATH','HOME','SYSTEMROOT','TEMP','TMP']+spec.get('env_names',[]) if k in os.environ}
-        params=StdioServerParameters(command=spec['command'],args=spec.get('args',[]),env=env)
-        async with stdio_client(params) as (r,w):
-            async with ClientSession(r,w) as session:
-                await session.initialize(); result=await session.call_tool(spec['tool'],spec.get('arguments',{}))
-    elif spec['transport']=='http':
-        from mcp.client.streamable_http import streamablehttp_client
-        public_url(spec['url'],spec['allowed_hosts']); headers={k:os.environ[v] for k,v in spec.get('headers_env',{}).items()}
-        async with streamablehttp_client(spec['url'],headers=headers) as (r,w,_):
-            async with ClientSession(r,w) as session:
-                await session.initialize(); result=await session.call_tool(spec['tool'],spec.get('arguments',{}))
-    else: raise ValueError('Unknown MCP transport')
-    if result.isError: raise RuntimeError('MCP tool returned error')
+    """Call one configured MCP tool (stdio / http / sse). Only explicitly configured trusted servers."""
+    from .mcp_hub import open_session
+    if spec.get('transport','stdio') not in ('stdio','http','sse'): raise ValueError('Unknown MCP transport')
+    if spec.get('transport','stdio')!='stdio': public_url(spec['url'],spec['allowed_hosts'])
+    async with open_session(spec) as session:
+        result=await session.call_tool(spec['tool'],spec.get('arguments',{}))
+    if getattr(result,'is_error',None) or getattr(result,'isError',None): raise RuntimeError('MCP tool returned error')
     return result.model_dump(mode='json',by_alias=True)
 
 def mcp_fetch(spec,target,allow_paid):

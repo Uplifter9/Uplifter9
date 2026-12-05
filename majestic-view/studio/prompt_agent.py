@@ -66,7 +66,8 @@ MODES = [('generative', ['גנרטיבי בלבד', 'רק גנרטיבי', 'רק
          ('hybrid', ['משולב', 'היברידי', 'שילוב', 'hybrid', 'גם קוד וגם', 'קוד ו-ai', 'קוד ובינה'])]
 PROVIDERS = [('veo', ['veo', 'ויאו', 'flow']), ('kling', ['kling', 'קלינג']), ('runway', ['runway', 'ראנוויי', 'רנוויי']),
              ('meta', ['meta ai', 'meta', 'מטא', 'vibes']), ('sora', ['sora', 'סורה']), ('minimax', ['minimax', 'hailuo', 'מינימקס', 'הילואו']),
-             ('luma', ['luma', 'לומה']), ('pika', ['pika', 'פיקה']), ('grok_imagine', ['grok imagine', 'grok', 'גרוק']), ('midjourney', ['midjourney', 'מידג׳רני', "מידג'רני"])]
+             ('luma', ['luma', 'לומה']), ('pika', ['pika', 'פיקה']), ('grok_imagine', ['grok imagine', 'grok', 'גרוק']), ('midjourney', ['midjourney', 'מידג׳רני', "מידג'רני"]),
+             ('fal', ['fal.ai', 'fal ', 'פאל']), ('replicate', ['replicate', 'רפליקייט']), ('heygen', ['heygen', 'הייגן']), ('higgsfield', ['higgsfield', 'היגספילד'])]
 ROUTES = [('mcp', ['mcp']), ('browser', ['דפדפן', 'browser', 'בדפדפן']), ('api', ['api'])]
 QUALITY = [(2160, ['4k', '2160']), (1080, ['1080', 'full hd', 'fullhd', 'איכות גבוהה', 'hd מלא']), (480, ['480', 'חסכוני']), (360, ['360', 'טיוטה', 'draft'])]
 THEMES = [(k, [v, k]) for k, v in THEMES_HE.items()] + [('candy', ['ורוד', 'צבעוני']), ('mono', ['שחור לבן', 'שחור-לבן']), ('ocean', ['כחול']), ('mint', ['ירוק']), ('sunset', ['כתום', 'חם']), ('gold', ['יוקרתי', 'זהוב'])]
@@ -170,6 +171,9 @@ def parse(text, overrides=None):
     provider = o.get('video_provider') or provider
     providers = list(dict.fromkeys(([o['video_provider']] if o.get('video_provider') else []) + named + list(o.get('video_providers') or [])))
     if provider and mode == 'code' and not why and not o.get('mode'): mode = 'hybrid'; why = f'אוזכר {VIDEO_PROVIDERS.get(provider, provider)}'
+    agent_mode = o.get('agent_mode') if o.get('agent_mode') in ('auto', 'custom') else 'custom'
+    mode_auto = agent_mode == 'auto' and not why and not o.get('mode')
+    if mode_auto: mode = 'hybrid'; why = 'הסוכן האוטונומי יחליט לפי השירותים והקרדיטים'
     notes.append({'code': 'מצב: קוד בלבד (חינם)', 'hybrid': 'מצב: משולב קוד + גנרטיבי', 'generative': 'מצב: גנרטיבי בלבד'}[mode] + (f' (זוהה: «{why}»)' if why else ''))
     route, _ = find(text, ROUTES); route = o.get('route') or route or 'auto'
     voice, vwhy = find(text, VOICES); voice = o.get('voice') or voice or 'auto'
@@ -192,12 +196,14 @@ def parse(text, overrides=None):
          'generated_percent': int(o.get('generated_percent', 40 if mode == 'hybrid' else 100 if mode == 'generative' else 0)),
          'max_generations': int(o.get('max_generations', 12 if mode == 'hybrid' else 60)), 'script': script, 'images': o.get('images', []),
          'fps': int(o.get('fps', 30 if quality <= 1080 else 24)),
-         'watermark': o.get('watermark') is True or bool(tm_find(text, ['סימן מים', 'וואטרמרק', 'watermark'])) and not re.search(r'(בלי|ללא|without|no)\s+(סימן מים|וואטרמרק|watermark)', text, re.I), 'authorized': o.get('authorized') is True, 'use_llm': o.get('use_llm', True)}
+         'watermark': o.get('watermark') is True or bool(tm_find(text, ['סימן מים', 'וואטרמרק', 'watermark'])) and not re.search(r'(בלי|ללא|without|no)\s+(סימן מים|וואטרמרק|watermark)', text, re.I), 'authorized': o.get('authorized') is True, 'use_llm': o.get('use_llm', True),
+         'agent_mode': agent_mode, 'mode_auto': mode_auto, 'budget': (float(o['budget']) if isinstance(o.get('budget'), (int, float)) and o['budget'] > 0 else None), 'platform': str(o.get('platform') or '')[:30]}
     notes.append('קריינות: ' + {'none': 'ללא', 'auto': 'אוטומטי לפי סוג הסרטון', 'local': 'קול מקומי (eSpeak)', 'edge': 'קול טבעי חינמי' + (' (גבר)' if gender == 'male' else ''),
                                 'elevenlabs': 'ElevenLabs', 'cartesia': 'Cartesia'}[voice])
     shown = mood or pick_mood(text, fmt)
     notes.append('סאונד: ' + (f"מוזיקה {MOODS.get(shown, {}).get('name', shown)}" if music else 'בלי מוזיקה') + (' + אפקטים' if sfx else ''))
     notes.append(f"איכות: {quality}p, ערכת צבע: {THEMES_HE.get(theme, theme)}")
+    if agent_mode == 'auto': notes.append('🤖 מצב אוטונומי: הסוכן בוחר בעצמו כלים לפי התאמה, קרדיטים ותקציב' + (f" (עד {s['budget']:g} קרדיטים)" if s['budget'] else ''))
     if mode != 'code' and len(providers) > 1: notes.append('🎼 אורקסטרה: ' + ' + '.join(VIDEO_PROVIDERS.get(p, p) for p in providers) + ' — כל שירות עם סוכן משלו, הסצנות מתחלקות ביניהם')
     if mode != 'code': notes.append(f"ספק וידאו: {VIDEO_PROVIDERS.get(s['video_provider'], s['video_provider'])}, ערוץ: " + {'auto': 'אוטומטי (MCP ← דפדפן ← API)', 'mcp': 'MCP', 'browser': 'דפדפן אוטונומי', 'api': 'API'}[route])
     return s, notes
@@ -377,18 +383,32 @@ def build(s, config=None, use_llm=False, log=None, board_override=None):
     if gen:
         from . import agent, orchestra
         wanted = s.get('video_providers') or [s['video_provider']]
-        mapping, routes_ok, warn = orchestra.assign(gen, wanted, config, s['route'], agent.choose)
+        if s.get('agent_mode') == 'auto':
+            from . import autopilot, connections, credits
+            cands = [k for k, v in connections.SERVICES.items() if v['kind'] == 'video']
+            shots = [{'id': sc['id'], 'prompt': sc['generate']['prompt'], 'seconds': sc['duration_seconds']} for sc in scenes if sc.get('generate')]
+            mapping, routes_ok, warn = autopilot.pick(shots, cands, config, s['route'], agent.choose, credits.Budget(s.get('budget')), named=s.get('video_providers') or [])
+            warnings.extend(w for w in warn if not w.startswith('🤖')); auto_note = next((w for w in warn if w.startswith('🤖')), None)
+            for sc in scenes:
+                if sc.get('generate') and sc['id'] not in mapping: sc.pop('generate'); sc.pop('overlay_title', None)
+            gen = [g for g in gen if g in mapping]
+            if not mapping and s.get('mode_auto'): s['mode'] = 'code'; warnings[:] = [w for w in warnings if 'אין עדיין שירות' not in w]; warnings.append('🤖 אין שירות גנרטיבי מחובר עם קרדיטים — הסוכן בחר הפקה בקוד (חינם).')
+        else:
+            mapping, routes_ok, warn = orchestra.assign(gen, wanted, config, s['route'], agent.choose); auto_note = None
         if mapping:
             for sc in scenes:
                 if sc.get('generate'): p = mapping[sc['id']]; sc['generate'].update(provider=p, route=routes_ok[p])
             if len(wanted) > 1: warnings.extend(warn)
             used = list(dict.fromkeys(mapping.values()))
             routes_info = {'provider': used[0], 'route': routes_ok[used[0]], 'ready': True, 'providers': [{'id': p, 'route': routes_ok[p], 'scenes': sum(1 for v in mapping.values() if v == p)} for p in used]}
+            if auto_note: routes_info['auto'] = auto_note
+        elif s.get('agent_mode') == 'auto':
+            routes_info = None
         else:
             routes_info = {'provider': s['video_provider'], 'route': s['route'], 'ready': False, 'error': '; '.join(warn)[:300]}
             names = ', '.join(VIDEO_PROVIDERS.get(p, p) for p in wanted)
             warnings.append(f"הספק {names} עדיין לא מחובר ({s['route']}). לחצו 'חיבורים' וחברו אותו בדפדפן, ב-MCP או במפתח API — או עברו ל'קוד'.")
-        if not s.get('authorized'): warnings.append('הפקה גנרטיבית צורכת קרדיטים אצל הספק — סמנו "אישור הוצאה" לפני ההפקה.')
+        if gen and not s.get('authorized'): warnings.append('הפקה גנרטיבית צורכת קרדיטים אצל הספק — סמנו "אישור הוצאה" לפני ההפקה.')
     if voice in ('elevenlabs', 'cartesia') and not s.get('authorized'): warnings.append('קריינות בספק חיצוני דורשת אישור הוצאה.')
     if s['format'] == 'music': warnings.append('קליפ מוזיקלי משתמש במסלול המאסטרקליפ: שיר מקומי, קובץ שהועלה או Suno.')
     photos = sum(1 for sc in scenes if sc.get('photo_query'))

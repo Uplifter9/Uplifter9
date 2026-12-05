@@ -39,3 +39,5 @@ majestic-view/dist/*.mp4
 majestic-view/providers/secrets.local.json
 majestic-view/providers/routes.local.json
 majestic-view/providers/connections.local.json
+majestic-view/providers/*.local.json
+majestic-view/providers/mcp_tokens/
