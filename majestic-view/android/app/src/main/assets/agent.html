@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,interactive-widget=resizes-content">
-<title>Majestic View 16</title>
+<title>Majestic View 17</title>
 <style>
 @font-face{font-family:Rubik;src:url(Rubik.ttf) format('truetype');font-weight:300 900}
 :root{--bg:#08081a;--ink:#f4f5ff;--mute:#a3a8cc;--line:rgba(255,255,255,.1);--glass:rgba(20,20,46,.7);--a1:#7c4dff;--a2:#00c8ff;--a3:#ff40aa;--ok:#4ef0b0;--warn:#ffc65c;--bad:#ff6b8b}
@@ -116,7 +116,7 @@ input.f,select.f,textarea.f{width:100%;font:inherit;font-size:14px;color:var(--i
 </style>
 </head>
 <body>
-<header><span class="logo">MV</span><b style="font-size:14px;letter-spacing:.06em">MAJESTIC VIEW 16</b>
+<header><span class="logo">MV</span><b style="font-size:14px;letter-spacing:.06em">MAJESTIC VIEW 17</b>
   <nav><button class="on" data-v="agent">סוכן</button><button data-v="browser">🌐 דפדפן</button><button data-v="conn">חיבורים</button><button data-v="more">עוד</button></nav></header>
 
 <section class="view on" id="v-agent">
@@ -183,7 +183,7 @@ input.f,select.f,textarea.f{width:100%;font:inherit;font-size:14px;color:var(--i
     <div class="row"><button class="btn sec" id="testSrv">בדיקת חיבור</button><button class="btn" id="connect">התחבר לאולפן</button></div>
     <div class="sub" id="srvHealth" aria-live="polite"></div></div>
   <div class="card"><h3>🎬 רינדור חופשי</h3><p class="sub">סרטון קצר מקטעי וידאו ותמונות מהטלפון.</p><div class="row"><button class="btn sec" id="free">פתח</button></div></div>
-  <div class="card"><h3>ℹ️ על האפליקציה</h3><p class="sub">Majestic View 16 (חבילה com.majesticview.agent) — מותקנת לצד גרסאות קודמות. מפתחות ואסימונים נשמרים מוצפנים ב-Android Keystore ולא נחשפים לדף. הגופן Rubik ברישיון SIL OFL.</p></div>
+  <div class="card"><h3>ℹ️ על האפליקציה</h3><p class="sub">Majestic View 17 (חבילה com.majesticview.agent) — מותקנת לצד גרסאות קודמות. מפתחות ואסימונים נשמרים מוצפנים ב-Android Keystore ולא נחשפים לדף. הגופן Rubik ברישיון SIL OFL.</p></div>
 </div></section>
 <div class="toast" id="toast"></div>
 
@@ -625,7 +625,28 @@ function renderConn() {
     <div class="row"><button class="btn" data-save="${p.id}">שמור</button><button class="btn sec" data-site="${sites[p.id]}">קבלת מפתח ↗</button>${p.has_key ? `<button class="btn sec" data-del="${p.id}">מחק</button>` : ''}</div></div>`).join('') || '<p class="sub">חיבורי API זמינים באפליקציה.</p>';
   document.querySelectorAll('[data-save]').forEach(b => b.onclick = () => { const id = b.dataset.save, k = document.querySelector(`[data-key="${id}"]`).value.trim(); if (k) N.setKey(id, k); N.setModel(id, document.querySelector(`[data-model="${id}"]`).value.trim()); toast('נשמר (מוצפן)'); renderConn(); });
   document.querySelectorAll('[data-del]').forEach(b => b.onclick = () => { N.removeKey(b.dataset.del); renderConn(); });
+  orCard();
   document.querySelectorAll('[data-site]').forEach(b => b.onclick = () => N && N.openSite(b.dataset.site));
+}
+/* "Sign in with OpenRouter": one sign-in on OpenRouter's own page gives Claude, Gemini, Grok, Perplexity, GPT, DeepSeek as the brain */
+const OR_MODELS = [['anthropic/claude-sonnet-4.5', 'Claude Sonnet 4.5'], ['google/gemini-2.5-flash', 'Gemini 2.5 Flash'], ['google/gemini-2.5-pro', 'Gemini 2.5 Pro'], ['x-ai/grok-4', 'Grok 4'],
+  ['perplexity/sonar', 'Perplexity Sonar (עם חיפוש ברשת)'], ['openai/gpt-4.1-mini', 'GPT-4.1 mini'], ['deepseek/deepseek-chat', 'DeepSeek']];
+function orCard() {
+  if (!N || !N.openrouterSignIn) return; let el = $('orCard'); if (!el) { el = document.createElement('div'); el.className = 'card'; el.id = 'orCard'; $('apiCards').before(el); }
+  let st = {}; try { st = JSON.parse(N.openrouterStatus() || '{}'); } catch (e) { }
+  const m = (st.model || 'anthropic/claude-sonnet-4.5'), base = m.replace(/:online$/, '');
+  el.innerHTML = `<h3>🧠 Claude · Gemini · Grok · Perplexity — התחברות אחת <span class="badge ${st.signed_in ? 'ok' : ''}">${st.signed_in ? '✓ מחובר' : st.state === 'waiting' ? 'ממתין לאישור…' : 'לא מחובר'}</span></h3>
+    <p class="sub">"התחבר עם OpenRouter" פותח את הדף של OpenRouter. נכנסים שם (אפשר עם Google), מאשרים, וחוזרים. האפליקציה מקבלת מפתח אישי שלכם, שנשמר מוצפן ואפשר לבטל אותו בהגדרות של OpenRouter. השימוש נספר בקרדיט שלכם ב-OpenRouter, לא במנוי Claude או Gemini.</p>
+    <div class="row"><button class="btn dark" id="orGo">${st.signed_in ? 'התחבר מחדש' : 'התחבר עם OpenRouter'}</button>${st.signed_in ? '<button class="btn sec" id="orOut">התנתק</button>' : ''}</div>
+    ${st.signed_in ? `<select class="f" id="orModel">${OR_MODELS.map(([v, n]) => `<option value="${v}" ${v === base ? 'selected' : ''}>${n}</option>`).join('')}${OR_MODELS.some(x => x[0] === base) ? '' : `<option value="${esc(base)}" selected>${esc(base)}</option>`}</select>
+      <label class="sub"><input type="checkbox" id="orOnline" ${/:online$/.test(m) ? 'checked' : ''}> 🌐 המוח מחפש ברשת בזמן כתיבת התסריט (עולה מעט יותר)</label>` : ''}
+    ${st.state === 'error' && st.error ? `<div class="warn">${esc(st.error)}</div>` : ''}
+    <p class="sub">בכנות: ל-Claude, ל-Gemini ול-Perplexity אין "התחברות עם המנוי" לאפליקציות אחרות. האפשרויות הן OpenRouter (כאן), מפתח API של כל ספק (ל-Gemini יש שכבה חינמית), או העברה ידנית מהצ'אט שלהם.</p>`;
+  $('orGo').onclick = () => call('openrouterSignIn').then(() => { toast('התחברו בדף של OpenRouter וחזרו לכאן'); let n = 0; const t = setInterval(() => { let s2 = {}; try { s2 = JSON.parse(N.openrouterStatus()); } catch (e) { }
+    if (s2.state !== 'waiting' || ++n > 200) { clearInterval(t); if (s2.signed_in) { N.setBrain('openrouter'); if (!s2.model) N.setModel('openrouter', 'anthropic/claude-sonnet-4.5'); toast('OpenRouter מחובר — הוא המוח'); } renderConn(); } }, 3000); }).catch(e => toast(e.message));
+  if ($('orOut')) $('orOut').onclick = () => { N.removeKey('openrouter'); renderConn(); };
+  const save = () => { N.setModel('openrouter', $('orModel').value + ($('orOnline').checked ? ':online' : '')); N.setBrain('openrouter'); toast('המוח: ' + $('orModel').selectedOptions[0].text); };
+  if ($('orModel')) { $('orModel').onchange = save; $('orOnline').onchange = save; }
 }
 window.__mvResume = () => { if ($('v-conn').classList.contains('on')) renderConn(); };
 
@@ -1126,8 +1147,13 @@ const MV16 = (() => {
   const DOT = { green: '🟢', yellow: '🟡', red: '🔴', unknown: '⚪' };
 
   /* ---------- MCP status from the native side (no tokens ever reach the page) ---------- */
-  const phoneIds = SVC.filter(s => s[3]).map(s => s[0]);
-  async function refresh() { if (!N || !N.mcpStatus) return status; try { status = JSON.parse(await call('mcpStatus', JSON.stringify(phoneIds))); } catch (e) { } lights(); return status; }
+  let phoneIds = SVC.filter(s => s[3]).map(s => s[0]), customsLoaded = false;
+  async function loadCustoms() {   // the user's own MCP servers, kept by the native side
+    if (!N || !N.mcpCustomList) return; try { const list = JSON.parse(await call('mcpCustomList'));
+      for (let i = SVC.length - 1; i >= 0; i--) if (SVC[i][5]) SVC.splice(i, 1);
+      list.forEach(c => SVC.push([c.id, c.name, c.kind, 1, c.url, true])); phoneIds = SVC.filter(s => s[3]).map(s => s[0]); customsLoaded = true; } catch (e) { }
+  }
+  async function refresh() { if (!N || !N.mcpStatus) return status; if (!customsLoaded) await loadCustoms(); try { status = JSON.parse(await call('mcpStatus', JSON.stringify(phoneIds))); } catch (e) { } lights(); return status; }
   const connected = kind => phoneIds.filter(id => status[id] && status[id].connected && (!kind || (SVC.find(s => s[0] === id) || [])[2] === kind));
 
   /* ---------- prompt bar ---------- */
@@ -1169,17 +1195,29 @@ const MV16 = (() => {
     let el = $('mcp16'); if (!el) { el = document.createElement('div'); el.className = 'card'; el.id = 'mcp16'; $('chatgptCard').before(el); }
     const cr = credits();
     el.innerHTML = `<h3>🔌 שירותי יצירה — MCP ישירות מהטלפון</h3><p class="sub">בלי מנוע ובלי להעתיק מפתחות: "התחבר עם החשבון" פותח את דף השירות, מתחברים שם, והטלפון מקבל הרשאה (OAuth) שנשמרת מוצפנת. הקרדיטים — מספרים מהדשבורד של השירות; אחרי כל קטע הסוכן מוריד הערכה (~).</p>
-      ${SVC.map(([id, n, kind, phone, why]) => { const s = status[id] || {}, c = cr[id] || {}, l = light(id);
+      ${SVC.map(([id, n, kind, phone, why, own]) => { const s = status[id] || {}, c = cr[id] || {}, l = light(id);
         return `<div class="mc16"><div class="row" style="align-items:center;margin:0"><b>${esc(n)}</b><span class="badge">${{ video: 'וידאו', image: 'תמונה', music: 'מוזיקה', voice: 'קול' }[kind]}</span>
           ${phone ? `<span class="badge ${s.connected ? 'ok' : ''}">${s.connected ? '✓ מחובר' + (s.tools ? ` · ${s.tools} כלים` : '') : s.signing_in ? '⏳ ממתין לאישור בדף השירות' : 'לא מחובר'}</span>` : '<span class="badge">דרך המנוע / דפדפן</span>'}</div>
           ${phone ? `<div class="row"><button class="btn${s.connected ? ' sec' : ''}" data-mc="${id}">${s.connected ? 'התחבר מחדש' : '🔐 התחבר עם החשבון'}</button>${s.connected ? `<button class="btn sec" data-mx="${id}">התנתק</button>` : ''}
+            ${own ? `<button class="btn sec" data-mrm="${id}">🗑 הסר</button>` : ''}
             <button class="btn sec" data-cr="${id}">${DOT[l]} קרדיטים: ${c.balance != null && c.balance !== '' ? Math.round(+c.balance) + (c.est ? ' (הערכה)' : '') : 'לא הוזן'}</button></div>
             ${s.tool ? `<div class="stage">כלי יצירה: ${esc(s.tool)}</div>` : ''}${s.error ? `<div class="warn">${esc(s.error)}</div>` : ''}` : `<div class="stage">${esc(why)}</div>`}</div>`; }).join('')}
+      ${N && N.mcpAddCustom ? `<details class="mc16"><summary><b>➕ MCP משלכם</b> — כל שרת MCP מרוחק (https)</summary>
+        <input id="cm16n" maxlength="40" placeholder="שם, למשל: המחולל שלי"><input id="cm16u" dir="ltr" placeholder="https://example.com/mcp">
+        <select id="cm16k"><option value="video">וידאו</option><option value="image">תמונה</option><option value="music">מוזיקה</option><option value="voice">קול</option></select>
+        <input id="cm16key" type="password" autocomplete="off" dir="ltr" placeholder="מפתח API (רק אם השרת דורש מפתח; אחרת ריק = התחברות בחשבון)">
+        <div class="stage">המפתח נשמר מוצפן בטלפון (Keystore) ולא מוצג שוב. בלי מפתח: אם השרת פתוח מתחברים מיד, ואם הוא דורש חשבון נפתח דף ההתחברות שלו.</div>
+        <div class="row"><button class="btn" id="cm16add">הוסף והתחבר</button></div></details>` : ''}
       <p class="sub">לא נבדק עם חשבונות אמיתיים מכאן: אם שירות לא מאפשר רישום אפליקציה אוטומטי (DCR) הוא יגיד זאת, ואז מתחברים אליו דרך המנוע.</p>`;
     el.querySelectorAll('[data-mc]').forEach(b => b.onclick = () => { const id = b.dataset.mc; b.disabled = true; b.textContent = 'פותח…';
       call('mcpConnect', id).then(v => { const r = JSON.parse(v); toast(r.state === 'connected' ? 'מחובר' : 'התחברו בדף שנפתח וחזרו לכאן'); poll(id); }).catch(e => { toast(e.message); card(); }); });
     el.querySelectorAll('[data-mx]').forEach(b => b.onclick = () => { N.mcpDisconnect(b.dataset.mx); refresh().then(card); });
     el.querySelectorAll('[data-cr]').forEach(b => b.onclick = () => editCredits(b.dataset.cr));
+    el.querySelectorAll('[data-mrm]').forEach(b => b.onclick = () => { if (!confirm('להסיר את השרת?')) return; N.mcpRemoveCustom(b.dataset.mrm); customsLoaded = false; refresh().then(card); });
+    const add = $('cm16add'); if (add) add.onclick = () => { const key = $('cm16key').value; add.disabled = true; add.textContent = 'בודק…';
+      call('mcpAddCustom', $('cm16n').value, $('cm16u').value, $('cm16k').value, key).then(v => { const r = JSON.parse(v); $('cm16key').value = ''; customsLoaded = false;
+        toast(r.state === 'connected' ? 'נוסף ומחובר ✓' : 'נוסף. התחברו בדף שנפתח וחזרו לכאן'); return refresh().then(() => { card(); if (r.state !== 'connected') poll(r.id); }); })
+        .catch(e => { toast(e.message); add.disabled = false; add.textContent = 'הוסף והתחבר'; }); };
   }
   function poll(id, n = 0) { refresh().then(() => { card(); const s = status[id] || {}; if (!s.connected && !s.error && n < 200 && (s.signing_in || n < 3)) setTimeout(() => poll(id, n + 1), 3000); }); }
   function editCredits(id) {
@@ -1195,6 +1233,7 @@ const MV16 = (() => {
   function named(t) {
     const low = t.toLowerCase(), out = [];
     for (const [id, ws] of Object.entries(NAMES)) if (ws.some(w => low.includes(w))) out.push(VIA_FAL.includes(id) ? 'fal' : id);
+    for (const sv of SVC) if (sv[5] && sv[1].length > 1 && low.includes(sv[1].toLowerCase())) out.push(sv[0]);   // the user's own servers, by the name they gave
     return [...new Set(out)];
   }
   function plan(board, r, t, auto) {

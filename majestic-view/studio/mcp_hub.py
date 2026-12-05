@@ -10,13 +10,70 @@
   input schema from the shot (prompt / duration / aspect ratio), call it, then find the media URL in
   the result — polling the service's status tool when the first answer is only a job id.
 """
-import asyncio, json, os, re, secrets, stat, threading, time
+import hashlib, asyncio, json, os, re, secrets, stat, threading, time
 from contextlib import asynccontextmanager
 from pathlib import Path
 from urllib.parse import urlsplit
 
 ROOT = Path(__file__).resolve().parents[1]
 PRESETS = json.loads((Path(__file__).with_name('mcp_presets.json')).read_text(encoding='utf-8'))['presets']
+CUSTOM = Path(os.getenv('MV_MCP_CUSTOM', str(Path(__file__).resolve().parents[1] / 'providers' / 'mcp_custom.json')))
+
+
+def _read_custom():
+    try: return json.loads(CUSTOM.read_text(encoding='utf-8')) if CUSTOM.is_file() else {}
+    except Exception: return {}
+
+
+def _load_custom():
+    for sid, p in _read_custom().items(): PRESETS[sid] = {**p, 'custom': True}
+
+
+def add_custom(name, url=None, transport='http', auth='oauth', kind='video', key=None, key_header='Authorization', key_prefix='Bearer ', command=None, args=None, local_ok=False):
+    """A user's own MCP server ("custom MCP"). url (http / sse) or a local command (stdio, only from this computer). No secret is written here:
+    a key goes to the protected env file (connections.set_env_secret)."""
+    from . import connections
+    name = re.sub(r'\s+', ' ', str(name or '')).strip()[:40]
+    if not name: raise ValueError('תנו שם לשרת')
+    sid = 'custom_' + (re.sub(r'[^a-z0-9]+', '_', name.lower()).strip('_')[:20] or hashlib.sha1(name.encode()).hexdigest()[:8])
+    if kind not in ('video', 'image', 'music', 'voice', 'tool'): raise ValueError('סוג לא תקין')
+    if auth not in ('oauth', 'key', 'none'): raise ValueError('סוג התחברות לא תקין')
+    p = {'name': name, 'kind': kind, 'transport': transport, 'auth': auth, 'source': 'שרת שהוספתם'}
+    if transport == 'stdio':
+        if not local_ok: raise PermissionError('שרת מקומי (פקודה) אפשר להוסיף רק מהמחשב שעליו רץ המנוע')
+        if not command or not re.fullmatch(r'[\w./\\:@+-]{1,200}', str(command)): raise ValueError('פקודה לא תקינה')
+        args = [str(a)[:300] for a in (args or [])][:30]
+        p.update(url=None, auth='stdio', stdio={'command': str(command), 'args': args, 'env_names': []})
+    else:
+        if transport not in ('http', 'sse'): raise ValueError('תעבורה לא תקינה')
+        u = urlsplit(str(url or '').strip())
+        local = u.scheme == 'http' and u.hostname in ('127.0.0.1', 'localhost', '::1')
+        if not (u.scheme == 'https' or (local and local_ok)) or not u.hostname or u.username or u.password: raise ValueError('כתובת השרת חייבת להיות https (או http://127.0.0.1 במחשב הזה)')
+        if not local:
+            from .media import public_url
+            public_url(u.geturl(), [u.hostname])
+        p.update(url=u.geturl(), local=local)
+        if auth == 'key':
+            if not re.fullmatch(r'[A-Za-z0-9-]{1,40}', key_header or ''): raise ValueError('שם כותרת לא תקין')
+            p.update(key_header=key_header, key_prefix=(key_prefix or '')[:20], key_env=sid.upper() + '_KEY')
+            if key:
+                if not re.fullmatch(r'[\x21-\x7e]{8,600}', str(key).strip()): raise ValueError('מפתח לא תקין')
+                connections.set_env_secret(p['key_env'], str(key).strip())
+    data = _read_custom(); data[sid] = p; CUSTOM.parent.mkdir(parents=True, exist_ok=True); CUSTOM.write_text(json.dumps(data, ensure_ascii=False, indent=1), encoding='utf-8')
+    PRESETS[sid] = {**p, 'custom': True}; connections.SERVICES[sid] = {'kind': kind if kind != 'tool' else 'video', 'name': name, 'routes': ['mcp'], 'custom': True}
+    return sid
+
+
+def remove_custom(sid):
+    from . import connections
+    data = _read_custom()
+    if sid not in data: raise ValueError('שרת לא מוכר')
+    try: disconnect(sid)
+    except Exception: pass
+    data.pop(sid); CUSTOM.write_text(json.dumps(data, ensure_ascii=False, indent=1), encoding='utf-8'); PRESETS.pop(sid, None); connections.SERVICES.pop(sid, None)
+
+
+_load_custom()
 TOKENS = Path(os.getenv('MV_MCP_TOKENS', str(ROOT / 'providers' / 'mcp_tokens')))
 PENDING = {}            # state -> {'service', 'auth_url', 'loop', 'future', 't'}
 FLOWS = {}              # service -> {'state': 'waiting_signin'|'connected'|'error', ...}
@@ -39,7 +96,7 @@ def listing(conn_services=None):
     for sid, p in PRESETS.items():
         st = (conn_services or {}).get(sid, {}).get('mcp', {})
         out.append({'id': sid, 'name': p['name'], 'kind': p['kind'], 'url': p.get('url'), 'transport': p.get('transport'), 'auth': p.get('auth'),
-                    'reason': p.get('reason'), 'note': p.get('note'), 'source': p.get('source'), 'stdio': bool(p.get('stdio')),
+                    'reason': p.get('reason'), 'note': p.get('note'), 'source': p.get('source'), 'stdio': bool(p.get('stdio')), 'custom': bool(p.get('custom')),
                     'connected': bool(st.get('enabled') and st.get('hub')), 'tools': len(st.get('tools') or []), 'tool': st.get('tool'),
                     'flow': {k: v for k, v in FLOWS.get(sid, {}).items() if k in ('state', 'error', 't')}})
     return out
@@ -112,7 +169,9 @@ async def open_session(spec, service=None, redirect_uri=None, interactive=False)
                 await s.initialize(); yield s
         return
     from .media import public_url
-    host = urlsplit(spec['url']).hostname; public_url(spec['url'], [host] + list(spec.get('allowed_hosts', [])))
+    host = urlsplit(spec['url']).hostname
+    if not (spec.get('local') and host in ('127.0.0.1', 'localhost', '::1') and urlsplit(spec['url']).scheme == 'http'):   # a server the user runs on this computer
+        public_url(spec['url'], [host] + list(spec.get('allowed_hosts', [])))
     headers = {k: (spec.get('key_prefix', '') + os.environ[v]) for k, v in (spec.get('headers_env') or {}).items() if os.environ.get(v)}
     auth = _oauth(service, spec['url'], redirect_uri or spec.get('redirect_uri') or 'http://127.0.0.1:8765/api/mcp/callback', interactive) if spec.get('auth') == 'oauth' else None
     if t == 'sse':
@@ -138,9 +197,10 @@ def spec_for(service, mode=None):
     if not p.get('url'): raise ValueError(p.get('reason') or 'אין שרת MCP רשמי לשירות הזה')
     base = p
     if mode == 'key' and p.get('alt', {}).get('auth') == 'key': base = {**p, **p['alt']}
-    spec = {'enabled': True, 'hub': True, 'transport': base.get('transport', 'http'), 'url': base['url'], 'allowed_hosts': [urlsplit(base['url']).hostname]}
+    spec = {'enabled': True, 'hub': True, 'transport': base.get('transport', 'http'), 'url': base['url'], 'allowed_hosts': [urlsplit(base['url']).hostname], 'local': bool(base.get('local'))}
     if mode == 'key' or base.get('auth') == 'key':
         spec.update(auth='key', headers_env={base.get('key_header', 'Authorization'): base.get('key_env', service.upper() + '_API_KEY')}, key_prefix=base.get('key_prefix', ''))
+    elif base.get('auth') == 'none': spec['auth'] = 'none'
     else: spec['auth'] = 'oauth'
     return spec
 

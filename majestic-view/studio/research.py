@@ -74,11 +74,13 @@ def images(query, n=8):
 def fetch_media(url, dest_dir, kind=None):
     """Download a direct media link into dest_dir/<uuid>. Returns {'upload_id', 'kind', 'bytes', 'url'}."""
     _public(url); d = Path(dest_dir); d.mkdir(parents=True, exist_ok=True); uid = uuid.uuid4().hex; f = d / uid
-    with requests.get(url, headers=UA, timeout=(10, 60), stream=True, allow_redirects=False) as r:
+    r = requests.get(url, headers=UA, timeout=(10, 60), stream=True, allow_redirects=False)
+    try:
         hops = 0
         while r.is_redirect and hops < 4:   # follow redirects by hand so each hop is checked
             nxt = requests.compat.urljoin(url, r.headers.get('location', '')); _public(nxt); r.close(); url = nxt; hops += 1
             r = requests.get(url, headers=UA, timeout=(10, 60), stream=True, allow_redirects=False)
+        if r.is_redirect: raise ValueError('יותר מדי הפניות')
         if r.status_code == 429: raise ValueError('האתר מגביל כרגע הורדות (יותר מדי בקשות). נסו שוב בעוד דקה.')
         if r.status_code >= 400: raise ValueError(f'האתר החזיר שגיאה {r.status_code} — הקישור לא זמין להורדה')
         ctype = (r.headers.get('content-type') or '').split(';')[0].strip().lower()
@@ -89,6 +91,8 @@ def fetch_media(url, dest_dir, kind=None):
                 got += len(chunk)
                 if got > MAX: o.close(); f.unlink(missing_ok=True); raise ValueError('הקובץ גדול מ-100MB')
                 o.write(chunk)
+    finally:
+        r.close()
     try:
         k = _kind(f, ctype)
         if kind and k != kind: raise ValueError(f'הקישור הוא {k}, לא {kind}')

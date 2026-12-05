@@ -1,4 +1,4 @@
-# Majestic View 16 — ארכיטקטורה
+# Majestic View 17 — ארכיטקטורה
 
 ```
  טלפון (APK)                      מחשב / דפדפן                  
@@ -90,6 +90,26 @@
   - `McpDirect.java`: לקוח MCP (Streamable HTTP, JSON-RPC, ‏Mcp-Session-Id) עם OAuth דרך Custom Tab וכתובת חזרה loopback (RFC 8252). האסימונים ב-Keystore.
   - הקטעים נשמרים ב-cache ומוגשים לדף רק דרך `https://mv-clips.invalid/<שם>` (‏`shouldInterceptRequest`).
   - `agent.html` (מודול `MV16`): תוכנית לפי מצב, תת־סוכן לכל שירות ב-`Promise.all`, ציור הקטעים בתוך `drawScene` ופסקול Suno במקום המוזיקה המקומית.
+
+## גרסה 17
+- `studio/loosejson.py` ו-`looseJson` ב-`agent.html`: אותו אלגוריתם תיקון. מרכאה סוגרת מחרוזת רק אם התו הבא הוא `, } ] :`, סוף הטקסט או הערה.
+- `studio/research.py`: חיפוש (Brave, אחריו Tavily, ואחריו Wikipedia), תמונות (Commons ו-Openverse), ו-`fetch_media`.
+  - `fetch_media` מקבל רק https ציבורי, בלי כתובות IP, ובודק כל הפניה בנפרד.
+  - יש מגבלת גודל של 100MB, והקובץ נבדק עם Pillow או ffprobe.
+- Endpoints: `POST /api/research` ו-`POST /api/web-media/fetch`. `web-video/download` מקבל `audio` להורדת m4a.
+- MCP משלכם:
+  - במנוע: `mcp_hub.add_custom/remove_custom`. הרשימה נשמרת ב-`providers/mcp_custom.json` בלי סודות, והמפתח נשמר ב-`set_env_secret` בהרשאה 600.
+  - `POST /api/mcp/custom` מקבל stdio או http מקומי רק מ-loopback.
+  - בטלפון: `McpDirect.addCustom`, ברשימה `mcp_custom` ב-SecureStore. `serverFor(id)` מחליף את הרשימה הקבועה.
+- OpenRouter:
+  - במנוע: `studio/openrouter_auth.py`. callback ב-`/api/brain/openrouter/callback/<nonce>`, חד-פעמי וחסום ל-15 דקות.
+  - בטלפון: `OpenRouterAuth.java` עם שרת loopback, שומר את המפתח כ-`key_openrouter`. `ApiLlm` משתמש בו כמו בכל ספק.
+- רינדור בטלפון:
+  - `visibilitychange` משהה את `MediaRecorder` ואת `AudioContext`.
+  - `keepAwake` משתמש ב-`FLAG_KEEP_SCREEN_ON`.
+  - יש `try/catch` לכל פריים ו-polyfill ל-`roundRect`.
+  - `captions(...pos)` מקבל את מיקום הכתוביות.
+- המודול `MV17` ב-`agent.html` מטפל בצירופים, בחיפוש ובקישורים. בטלפון הקבצים מוגשים מ-`https://mv-clips.invalid/` דרך `shouldInterceptRequest`.
 
 ## פריסה
 - `cloud/oracle/install.sh`: Ubuntu, משתמש `mv`, ‏systemd, ‏Caddy עם כתובת ‎`<ip>.sslip.io`‎ ו-HTTPS אוטומטי, והמנוע על 127.0.0.1:8790.

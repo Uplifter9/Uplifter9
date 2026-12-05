@@ -74,6 +74,36 @@ public class McpDirect {
 
     public void disconnect(String id) { store.remove("mcp_" + id); pending.remove(id); }
 
+    // ---------- the user's own MCP servers ("custom MCP") ----------
+    JSONObject customs() { try { String s = store.get("mcp_custom"); return s == null ? new JSONObject() : new JSONObject(s); } catch (Exception e) { return new JSONObject(); } }
+    public String serverFor(String id) { if (id == null) return null; String s = SERVERS.get(id); if (s != null) return s; JSONObject c = customs().optJSONObject(id); return c == null ? null : c.optString("url", null); }
+    public boolean known(String id) { return serverFor(id) != null; }
+    public JSONArray customList() throws Exception {
+        JSONArray out = new JSONArray(); JSONObject c = customs(); java.util.Iterator<String> it = c.keys();
+        while (it.hasNext()) { String id = it.next(); JSONObject x = c.getJSONObject(id); out.put(new JSONObject().put("id", id).put("name", x.optString("name")).put("kind", x.optString("kind", "video")).put("url", x.optString("url"))); }
+        return out;
+    }
+    /** Add a server by its https address. With a key: checked right away (tools/list) and kept in the Keystore-backed store, never in the page. */
+    public JSONObject addCustom(String name, String url, String kind, String key) throws Exception {
+        name = name == null ? "" : name.trim().replaceAll("\\s+", " "); if (name.isEmpty() || name.length() > 40) throw new Exception("תנו שם לשרת (עד 40 תווים)");
+        if (url == null || url.length() > 500) throw new Exception("כתובת לא תקינה"); url = url.trim(); https(url);
+        if (!kind.matches("video|image|music|voice")) kind = "video";
+        String slug = name.toLowerCase(Locale.ROOT).replaceAll("[^a-z]+", "_").replaceAll("^_+|_+$", "");
+        if (slug.length() < 2) { StringBuilder b = new StringBuilder(); SecureRandom r = new SecureRandom(); for (int i = 0; i < 6; i++) b.append((char) ('a' + r.nextInt(26))); slug = b.toString(); }
+        String id = "custom_" + (slug.length() > 13 ? slug.substring(0, 13) : slug);
+        if (SERVERS.containsKey(id)) throw new Exception("השם תפוס");
+        JSONObject c = customs(); c.put(id, new JSONObject().put("name", name).put("url", url).put("kind", kind)); store.put("mcp_custom", c.toString());
+        if (key != null && !key.trim().isEmpty()) {
+            String k = key.trim(); if (!k.matches("[\\x21-\\x7e]{8,600}")) throw new Exception("מפתח לא תקין");
+            JSONObject st = new JSONObject().put("url", url).put("access", k).put("auth", "key"); save(id, st);
+            try { JSONArray tools = listTools(id); st.put("tools", names(tools)).put("tool", chooseTool(tools, kind)); save(id, st); }
+            catch (Exception e) { store.remove("mcp_" + id); throw new Exception("השרת לא קיבל את המפתח: " + e.getMessage()); }
+            return new JSONObject().put("id", id).put("state", "connected");
+        }
+        JSONObject r = begin(id); r.put("id", id); return r;
+    }
+    public void removeCustom(String id) { JSONObject c = customs(); c.remove(id); store.put("mcp_custom", c.toString()); disconnect(id); }
+
     // ---------- HTTP ----------
     static String enc(String s) { try { return URLEncoder.encode(s, "UTF-8"); } catch (Exception e) { return s; } }
     static String b64url(byte[] b) { return Base64.encodeToString(b, Base64.URL_SAFE | Base64.NO_PADDING | Base64.NO_WRAP); }
@@ -121,7 +151,7 @@ public class McpDirect {
     // ---------- OAuth (MCP authorization) ----------
     /** Starts sign-in for an official server; opens the provider's page. Finishes in the background. */
     public JSONObject begin(final String id) throws Exception {
-        final String server = SERVERS.get(id); if (server == null) throw new Exception("לשירות הזה אין שרת MCP רשמי שאפשר להתחבר אליו מהטלפון");
+        final String server = serverFor(id); if (server == null) throw new Exception("לשירות הזה אין שרת MCP רשמי שאפשר להתחבר אליו מהטלפון");
         https(server);
         // 1. protected resource metadata: from the 401 challenge, else the well-known path
         Resp probe = http("POST", server, rpcHeaders(null, null), init(1).toString());
@@ -221,7 +251,7 @@ public class McpDirect {
     }
     static JSONObject init(int id) throws Exception {
         return new JSONObject().put("jsonrpc", "2.0").put("id", id).put("method", "initialize").put("params", new JSONObject().put("protocolVersion", PROTO)
-            .put("capabilities", new JSONObject()).put("clientInfo", new JSONObject().put("name", "majestic-view-phone").put("version", "16")));
+            .put("capabilities", new JSONObject()).put("clientInfo", new JSONObject().put("name", "majestic-view-phone").put("version", "17")));
     }
 
     class Session {

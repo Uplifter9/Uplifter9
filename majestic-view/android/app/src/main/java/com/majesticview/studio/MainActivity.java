@@ -45,7 +45,7 @@ public class MainActivity extends Activity {
     static final int PICK = 12, MIC = 13, SAVE = 14, VOICE = 15;
     static final int MAX_EXPORT_B64 = 140_000_000;
     volatile boolean localPage; byte[] pendingExport; String voiceCb;
-    SecureStore store; SiwcCore siwc; HostedDirect hosted; McpDirect mcp; WebView inApp; android.widget.LinearLayout inAppBox; android.widget.TextView inAppUrl; TextToSpeech tts; volatile boolean ttsReady;
+    SecureStore store; SiwcCore siwc; HostedDirect hosted; McpDirect mcp; OpenRouterAuth openrouter; WebView inApp; android.widget.LinearLayout inAppBox; android.widget.TextView inAppUrl; TextToSpeech tts; volatile boolean ttsReady;
     final Map<String, String> ttsCallbacks = new HashMap<>();
     static final java.util.List<String> SITES = Arrays.asList("signup.cloud.oracle.com", "cloud.oracle.com", "suno.com", "www.meta.ai", "labs.google", "klingai.com", "grok.com", "app.runwayml.com", "hailuoai.video",
         "www.midjourney.com", "sora.com", "elevenlabs.io", "play.cartesia.ai", "www.pexels.com", "chatgpt.com", "claude.ai", "gemini.google.com", "aistudio.google.com",
@@ -88,6 +88,8 @@ public class MainActivity extends Activity {
             key = key.trim(); if (key.isEmpty() || key.length() > 500 || !key.matches("[\\x21-\\x7e]+")) return;
             store.put("key_" + provider, key);
         }
+        @JavascriptInterface public void openrouterSignIn(String cb) { if (allowed()) async(cb, () -> { openrouter.begin(); return "ok"; }); }
+        @JavascriptInterface public String openrouterStatus() { try { return allowed() ? openrouter.status().toString() : "{}"; } catch (Exception e) { return "{}"; } }
         @JavascriptInterface public void removeKey(String provider) { if (allowed() && ApiLlm.find(provider) != null) store.remove("key_" + provider); }
         @JavascriptInterface public void setModel(String provider, String model) { if (allowed() && ApiLlm.find(provider) != null && model != null && model.matches("[A-Za-z0-9._:/@-]{0,120}")) store.put("model_" + provider, model); }
         @JavascriptInterface public void setBrain(String brain) { if (allowed() && brain != null && (brain.equals("auto") || brain.equals("none") || brain.equals("chatgpt") || ApiLlm.find(brain) != null)) store.put("brain", brain); }
@@ -247,13 +249,16 @@ public class MainActivity extends Activity {
             hosted.setKey(id, key, project == null ? null : project.trim());
         }
         // MCP straight from the phone (no engine). Tokens stay in the Keystore store; the page gets status only.
+        @JavascriptInterface public void mcpCustomList(String cb) { if (allowed()) async(cb, () -> mcp.customList().toString()); }
+        @JavascriptInterface public void mcpAddCustom(String cb, String name, String url, String kind, String key) { if (allowed()) async(cb, () -> mcp.addCustom(name, url, kind == null ? "video" : kind, key).toString()); }
+        @JavascriptInterface public void mcpRemoveCustom(String id) { if (allowed() && id != null && id.matches("custom_[a-z_]{2,13}")) mcp.removeCustom(id); }
         @JavascriptInterface public void mcpStatus(String cb, String ids) { if (allowed()) async(cb, () -> mcp.status(new JSONArray(ids)).toString()); }
-        @JavascriptInterface public void mcpConnect(String cb, String id) { if (allowed() && id != null && McpDirect.SERVERS.containsKey(id)) async(cb, () -> mcp.begin(id).toString()); }
+        @JavascriptInterface public void mcpConnect(String cb, String id) { if (allowed() && mcp.known(id)) async(cb, () -> mcp.begin(id).toString()); }
         @JavascriptInterface public void mcpDisconnect(String id) { if (allowed() && id != null && id.matches("[a-z_]{2,20}")) mcp.disconnect(id); }
-        @JavascriptInterface public void mcpTools(String cb, String id) { if (allowed() && McpDirect.SERVERS.containsKey(id)) async(cb, () -> McpDirect.names(mcp.listTools(id)).toString()); }
-        @JavascriptInterface public void mcpSetTool(String id, String tool) { if (allowed() && McpDirect.SERVERS.containsKey(id) && tool != null && tool.matches("[A-Za-z0-9_.:-]{1,80}")) { try { mcp.setTool(id, tool); } catch (Exception ignored) {} } }
+        @JavascriptInterface public void mcpTools(String cb, String id) { if (allowed() && mcp.known(id)) async(cb, () -> McpDirect.names(mcp.listTools(id)).toString()); }
+        @JavascriptInterface public void mcpSetTool(String id, String tool) { if (allowed() && mcp.known(id) && tool != null && tool.matches("[A-Za-z0-9_.:-]{1,80}")) { try { mcp.setTool(id, tool); } catch (Exception ignored) {} } }
         @JavascriptInterface public void mcpGenerate(String cb, String id, String kind, String prompt, double seconds, String ratio) {
-            if (!allowed() || !McpDirect.SERVERS.containsKey(id) || prompt == null || prompt.length() > 4000) return;
+            if (!allowed() || !mcp.known(id) || prompt == null || prompt.length() > 4000) return;
             final String k = "music".equals(kind) || "image".equals(kind) ? kind : "video", r = ratio != null && ratio.matches("\\d{1,2}:\\d{1,2}") ? ratio : "16:9";
             async(cb, () -> mcp.generate(id, k, prompt, Math.max(2, Math.min(20, seconds)), r).toString());
         }
@@ -367,6 +372,7 @@ public class MainActivity extends Activity {
         super.onCreate(state);
         store = new SecureStore(this); siwc = new SiwcCore(store); hosted = new HostedDirect(store);
         mcp = new McpDirect(store, getCacheDir(), url -> { Uri u = publicHttps(url); if (u != null) runOnUiThread(() -> openCustomTab(u)); });
+        openrouter = new OpenRouterAuth(store, url -> { Uri u = publicHttps(url); if (u != null) runOnUiThread(() -> openCustomTab(u)); });
         tts = new TextToSpeech(this, s -> ttsReady = s == TextToSpeech.SUCCESS);
         tts.setOnUtteranceProgressListener(new UtteranceProgressListener() {
             @Override public void onStart(String id) {}

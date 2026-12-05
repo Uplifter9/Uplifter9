@@ -124,3 +124,14 @@ def summary(browser_status=None):
         out.append({'id': sid, 'kind': s['kind'], 'name': s['name'], 'site': s['site'], 'routes': routes, 'preferred': st.get('route'), 'warning': s.get('warning'),
                     'model': st.get('model'), 'can_key': bool(s.get('env')), 'can_browser': 'browser' in s['routes'], 'can_mcp': 'mcp' in s['routes']})
     return {'services': out, 'llm': conn.get('llm'), 'default_route': conn.get('default_route', 'auto'), 'video_provider': conn.get('video_provider')}
+
+
+def _load_custom_mcp():
+    """Custom MCP servers the user added (studio/mcp_hub.add_custom) are services too."""
+    f = Path(os.getenv('MV_MCP_CUSTOM', str(ROOT / 'providers' / 'mcp_custom.json')))
+    try: data = json.loads(f.read_text(encoding='utf-8')) if f.is_file() else {}
+    except Exception: data = {}
+    for sid, p in data.items(): SERVICES.setdefault(sid, {'kind': p.get('kind') if p.get('kind') != 'tool' else 'video', 'name': p.get('name', sid), 'routes': ['mcp'], 'custom': True})
+
+
+_load_custom_mcp()

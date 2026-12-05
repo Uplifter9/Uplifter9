@@ -81,6 +81,22 @@
     $('cOk').onclick = e => { e.preventDefault(); api('/api/credits', { provider: c.provider, balance: n('cB'), full: n('cF'), cost_per_clip: n('cC'), unit: $('cU').value.trim() }).then(() => { d.close(); lights(); toast('נשמר'); }).catch(er => toast(er.message)); };
   }
 
+  /* ---------- Sign in with OpenRouter (more brains) ---------- */
+  const OR = [['anthropic/claude-sonnet-4.5', 'Claude Sonnet 4.5'], ['google/gemini-2.5-flash', 'Gemini 2.5 Flash'], ['google/gemini-2.5-pro', 'Gemini 2.5 Pro'], ['x-ai/grok-4', 'Grok 4'], ['perplexity/sonar', 'Perplexity Sonar (חיפוש ברשת)'], ['openai/gpt-4.1-mini', 'GPT-4.1 mini'], ['deepseek/deepseek-chat', 'DeepSeek']];
+  async function orBox() {
+    const box = $('or16'); if (!box) return; let st = {}, c = {}; try { st = await api('/api/brain/openrouter/status'); c = await api('/api/connections'); } catch (e) { }
+    const act = c.llm_active || {}, m = act.provider === 'openrouter' ? act.model || '' : '', base = m.replace(/:online$/, '');
+    box.innerHTML = `<p class="note">השימוש נספר בקרדיט שלכם ב-OpenRouter (לא במנוי Claude / Gemini). את המפתח רואים ומבטלים בהגדרות של OpenRouter. בכנות: ל-Claude, ל-Gemini ול-Perplexity אין "התחברות עם המנוי" לאפליקציות אחרות. אפשר גם מפתח API ישיר של כל ספק (ל-Gemini יש שכבה חינמית), או העברה ידנית.</p>
+      <div class="row"><span class="${st.signed_in ? 'ok16' : 'no16'}">${st.signed_in ? '✓ מחובר' : st.state === 'waiting' ? '⏳ ממתין לאישור בדף של OpenRouter' : 'לא מחובר'}</span>
+        <button class="btn" id="orGo16">${st.signed_in ? 'התחבר מחדש' : 'התחבר עם OpenRouter'}</button></div>
+      ${st.signed_in ? `<div class="row"><select id="orM16">${OR.map(([v, n]) => `<option value="${v}" ${v === base ? 'selected' : ''}>${n}</option>`).join('')}</select>
+        <label><input type="checkbox" id="orOn16" ${/:online$/.test(m) ? 'checked' : ''}> 🌐 המוח מחפש ברשת</label><button class="btn sec" id="orUse16">${act.provider === 'openrouter' ? 'עדכן' : 'הפוך למוח'}</button></div>` : ''}
+      ${st.state === 'error' && st.error ? `<div class="warn">${esc(st.error)}</div>` : ''}`;
+    $('orGo16').onclick = async () => { try { const r = await api('/api/brain/openrouter/start', {}); window.open(r.auth_url, '_blank', 'noopener'); toast('התחברו בדף של OpenRouter וחזרו לכאן');
+      for (let i = 0; i < 150; i++) { await new Promise(x => setTimeout(x, 2000)); const s2 = await api('/api/brain/openrouter/status'); if (s2.state !== 'waiting') break; } orBox(); } catch (e) { toast(e.message); } };
+    if ($('orUse16')) $('orUse16').onclick = async () => { await api('/api/connections/llm', { service: 'openrouter', model: $('orM16').value + ($('orOn16').checked ? ':online' : '') }); toast('המוח: ' + $('orM16').selectedOptions[0].text); orBox(); };
+  }
+
   /* ---------- official MCP per service ---------- */
   async function mcpList() {
     const box = $('mcp16'); if (!box) return; let r; try { r = await api('/api/mcp/presets'); } catch (e) { box.innerHTML = `<div class="warn">${esc(e.message)}</div>`; return; }
@@ -91,15 +107,37 @@
       <div class="row">${p.connected ? `<button class="btn sec" data-a="disconnect" data-s="${p.id}">נתק</button>` : ''}
         ${!p.connected && p.url ? `<button class="btn" data-a="oauth" data-s="${p.id}">🔐 התחבר עם החשבון</button>` : ''}
         ${!p.connected && (p.id === 'fal' || p.auth === 'auto') ? `<button class="btn sec" data-a="key" data-s="${p.id}">🔑 עם מפתח</button>` : ''}
-        ${!p.connected && p.stdio ? `<button class="btn sec" data-a="stdio" data-s="${p.id}">⚙️ שרת מקומי</button>` : ''}</div></div>`).join('');
+        ${!p.connected && p.stdio ? `<button class="btn sec" data-a="stdio" data-s="${p.id}">⚙️ שרת מקומי</button>` : ''}
+        ${!p.connected && p.custom && p.auth === 'none' ? `<button class="btn" data-a="plain" data-s="${p.id}">🔌 התחבר</button>` : ''}
+        ${!p.connected && p.custom && p.auth === 'key' ? `<button class="btn" data-a="plain" data-s="${p.id}">🔑 התחבר עם המפתח שנשמר</button>` : ''}
+        ${p.custom ? `<button class="btn sec" data-a="remove" data-s="${p.id}">🗑 הסר</button>` : ''}</div></div>`).join('') + `
+      <details class="mc16 add16"><summary>➕ MCP משלכם (כל שרת MCP: כתובת או פקודה מקומית)</summary>
+        <label>שם <input id="cmN" maxlength="40" placeholder="למשל: המחולל שלי"></label>
+        <label>כתובת השרת <input id="cmU" dir="ltr" placeholder="https://example.com/mcp"></label>
+        <div class="row"><label>תעבורה <select id="cmT"><option value="http">HTTP (Streamable)</option><option value="sse">SSE</option><option value="stdio">פקודה מקומית (stdio)</option></select></label>
+          <label>התחברות <select id="cmA"><option value="oauth">חשבון (OAuth)</option><option value="key">מפתח API</option><option value="none">בלי התחברות</option></select></label>
+          <label>סוג <select id="cmK"><option value="video">וידאו</option><option value="image">תמונה</option><option value="music">מוזיקה</option><option value="voice">קול</option><option value="tool">כלי אחר</option></select></label></div>
+        <label id="cmKeyL" hidden>מפתח (נשמר רק במנוע, בהרשאה 600) <input id="cmKey" type="password" autocomplete="off" dir="ltr"></label>
+        <label id="cmCmdL" hidden>פקודה (רק מהמחשב הזה) <input id="cmCmd" dir="ltr" placeholder="npx -y @org/server-mcp"></label>
+        <div class="row"><button class="btn" id="cmAdd">הוסף</button></div></details>`;
+    const sync = () => { $('cmKeyL').hidden = $('cmA').value !== 'key'; const st = $('cmT').value === 'stdio'; $('cmCmdL').hidden = !st; $('cmU').parentElement.hidden = st; };
+    $('cmA').onchange = $('cmT').onchange = sync;
+    $('cmAdd').onclick = async () => {
+      const t = $('cmT').value, au = $('cmA').value, cmd = $('cmCmd').value.trim().split(/\s+/).filter(Boolean);
+      try { const r = await api('/api/mcp/custom', { action: 'add', name: $('cmN').value, url: t === 'stdio' ? '' : $('cmU').value.trim(), transport: t, auth: t === 'stdio' ? 'local' : $('cmA').value, kind: $('cmK').value,
+          key: $('cmA').value === 'key' ? $('cmKey').value.trim() : undefined, command: cmd[0], args: cmd.slice(1) });
+        $('cmKey').value = ''; toast('נוסף. עכשיו התחברו אליו'); await mcpList(); if (au === 'oauth' && t !== 'stdio') mcpAct('oauth', r.service);
+      } catch (e) { toast(e.message); } };
     box.querySelectorAll('button[data-a]').forEach(b => b.onclick = () => mcpAct(b.dataset.a, b.dataset.s));
   }
   async function mcpAct(a, svc) {
     try {
       if (a === 'disconnect') { await api('/api/mcp/disconnect', { service: svc }); return mcpList(); }
+      if (a === 'remove') { if (!confirm('להסיר את השרת?')) return; await api('/api/mcp/custom', { action: 'remove', service: svc }); return mcpList(); }
       const body = { service: svc };
       if (a === 'key') { const k = prompt('הדביקו את מפתח ה-API של השירות (נשמר רק במנוע, בהרשאה 600):'); if (!k) return; body.key = k.trim(); }
       if (a === 'stdio') body.mode = 'stdio';
+      if (a === 'plain') body.mode = 'plain';
       toast('מתחבר…'); const r = await api('/api/mcp/connect', body);
       if (r.state === 'waiting_signin') { window.open(r.auth_url, '_blank', 'noopener'); toast('נפתח דף ההתחברות של השירות — התחברו שם וחזרו לכאן'); }
       if (r.state === 'error') toast('❌ ' + r.error);
@@ -112,8 +150,9 @@
     const page = document.querySelector('#view-connections .page'); if (!page || $('credits16')) return;
     page.insertAdjacentHTML('afterbegin', `<section class="block"><h3>💳 קרדיטים בשירותים <small>ירוק = יש מספיק · צהוב = מתמעט · אדום = נגמר · אפור = לא ידוע</small></h3><div id="credits16" class="crs16"></div>
         <p class="note">יתרה "חי" נקראת מהספק כשיש לו ממשק יתרה. אחרת מזינים ידנית מלוח הבקרה, והסוכן מוריד הערכה אחרי כל שוט. אין מספרים מומצאים. במצב אוטונומי הסוכן מדלג על שירות אדום ומחלק את העבודה לפי מה שנשאר.</p></section>
+      <section class="block"><h3>🧠 Claude · Gemini · Grok · Perplexity — התחברות אחת <small>דרך OpenRouter: נכנסים בדף שלהם (אפשר עם Google), והמנוע מקבל מפתח אישי שלכם</small></h3><div id="or16"></div></section>
       <section class="block"><h3>🔌 MCP רשמי לכל שירות <small>מתחברים עם החשבון שלכם בדף של השירות. אין סיסמה ואין מפתח שמועתק לכאן</small></h3><div id="mcp16" class="mcs16"></div></section>`);
-    lights(); mcpList();
+    lights(); mcpList(); orBox();
   }
 
   /* ---------- job controls ---------- */

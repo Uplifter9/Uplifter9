@@ -435,6 +435,13 @@ input,button{{box-sizing:border-box;width:100%;padding:14px;margin:8px 0;font:in
             q=parse_qs(urlsplit(self.path).query)
             if not (self.local() or live_ticket_ok(q.get('t',[''])[0])):return self.j({'error':'נדרש כרטיס צפייה'},403)
             return self.live_stream(path.endswith('stream'),q)
+        if path.startswith('/api/brain/openrouter/callback/'):   # back from OpenRouter's sign-in page; only a nonce we issued is accepted
+            from studio import openrouter_auth
+            import html as _h
+            try:openrouter_auth.callback(path.rsplit('/',1)[1],parse_qs(urlsplit(self.path).query).get('code',[''])[0]);connections.update(llm={'provider':'openrouter','model':(connections.get().get('llm') or {}).get('model') if (connections.get().get('llm') or {}).get('provider')=='openrouter' else 'anthropic/claude-sonnet-4.5'});msg='✅ OpenRouter מחובר והוא המוח. אפשר לסגור את החלון ולחזור לסטודיו.'
+            except Exception as e:msg='❌ '+_h.escape(str(e)[:200])
+            body="<!doctype html><html lang=he dir=rtl><meta charset=utf-8><meta name=viewport content='width=device-width,initial-scale=1'><title>Majestic View</title><body style='font:18px system-ui;background:#0b0d1a;color:#f4f2ff;display:grid;place-items:center;min-height:90vh'><p>"+msg+"</p></body></html>"
+            return self.send_bytes(body.encode(),'text/html; charset=utf-8')
         if path=='/api/mcp/callback':   # the provider's sign-in page sends the browser back here; only a state we issued is accepted
             from studio import mcp_hub
             import html as _h
@@ -466,6 +473,9 @@ input,button{{box-sizing:border-box;width:100%;padding:14px;margin:8px 0;font:in
         if path=='/':return self.send_bytes((ROOT/'app/index.html').read_bytes(),'text/html; charset=utf-8')
         if path in ('/studio','/studio/'):return self.send_bytes((ROOT/'app/classic.html').read_bytes(),'text/html; charset=utf-8')
         if path=='/api/siwc/status':return self.j(siwc.public_status())
+        if path=='/api/brain/openrouter/status':
+            from studio import openrouter_auth
+            return self.j({**openrouter_auth.STATE,'signed_in':bool(os.getenv('OPENROUTER_API_KEY'))})
         if path=='/api/cli/status':return self.j(cli_agents.status())
         if path in ('/manifest.webmanifest','/sw.js','/icon-192.png','/icon-512.png','/extras.js','/media-library.js','/agent.js','/free.html','/offline.html','/tutorial.mp4','/classic.html','/studio6.js','/studio6.css','/planner.html','/agent7.js','/agent7.css','/agent16.js'):
             f=ROOT/'app'/path[1:]
@@ -533,7 +543,7 @@ input,button{{box-sizing:border-box;width:100%;padding:14px;margin:8px 0;font:in
                 if length>4096:raise ValueError('בקשה גדולה מדי')
                 b=json.loads(self.rfile.read(length) or b'{}');q=str(b.get('query',''))[:300]
                 out={'query':q}
-                if b.get('web',True):out.update(research.search(q,int(b.get('n',6)) if str(b.get('n','6')).isdigit() else 6,'en' if b.get('lang')=='en' else 'he'))
+                if b.get('web',True):out.update(research.search(q,min(10,max(1,int(b.get('n',6)))) if str(b.get('n','6')).isdigit() else 6,'en' if b.get('lang')=='en' else 'he'))
                 if b.get('images'):out['images']=research.images(q,8)
                 return self.j(out)
             if path=='/api/web-media/fetch':
@@ -571,6 +581,11 @@ input,button{{box-sizing:border-box;width:100%;padding:14px;margin:8px 0;font:in
                         try:produce(jid,project,s_,WORK/jid,plan)
                         except Exception as e:status(jid,state='error',error=str(e)[:600])
                 threading.Thread(target=run_import,daemon=True).start();return self.j(jobs[jid],202)
+            if path=='/api/brain/openrouter/start':
+                from studio import openrouter_auth
+                extra=os.getenv('MV_TRUSTED_PROXY_HOST','')
+                base=f"http://localhost:{self.server.server_address[1]}" if self.is_loopback_host() else f'https://{extra}'
+                return self.j({'auth_url':openrouter_auth.begin(base)})
             if path.startswith('/api/connections/'):
                 if not 0<length<20000:raise ValueError('Invalid request')
                 b=json.loads(self.rfile.read(length)); svc=b.get('service')
@@ -633,6 +648,11 @@ input,button{{box-sizing:border-box;width:100%;padding:14px;margin:8px 0;font:in
             if path.startswith('/api/mcp/'):
                 b=json.loads(self.rfile.read(length) or b'{}') if 0<length<4096 else {}
                 from studio import mcp_hub
+                if path=='/api/mcp/custom':   # the user's own MCP server
+                    if b.get('action')=='remove':mcp_hub.remove_custom(str(b.get('service','')));return self.j({'ok':True})
+                    local=self.is_loopback_host() and not self.paired_proxy()
+                    sid=mcp_hub.add_custom(b.get('name'),b.get('url'),b.get('transport','http'),b.get('auth','oauth'),b.get('kind','video'),b.get('key'),b.get('key_header','Authorization'),b.get('key_prefix','Bearer '),b.get('command'),b.get('args'),local_ok=local)
+                    return self.j({'ok':True,'service':sid})
                 svc=str(b.get('service',''))
                 if svc not in mcp_hub.PRESETS:raise ValueError('שירות לא מוכר')
                 if path=='/api/mcp/connect':

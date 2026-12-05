@@ -151,6 +151,36 @@ class PhoneV17(unittest.TestCase):
                 self.assertFalse(errs, errs)
             finally: b.close()
 
+    def test_custom_mcp_and_openrouter_cards(self):
+        extra = r"""
+          window.__custom = [];
+          Object.assign(MajesticNative, {
+            mcpCustomList: id => setTimeout(() => __mv(id, JSON.stringify({ ok: true, value: JSON.stringify(__custom) })), 5),
+            mcpAddCustom: (id, name, url, kind, key) => { __calls.push(['add', name, url, kind, key ? 'KEY' : '']); __custom.push({ id: 'custom_my', name, kind, url });
+              setTimeout(() => __mv(id, JSON.stringify({ ok: true, value: JSON.stringify({ id: 'custom_my', state: 'connected' }) })), 5); },
+            mcpRemoveCustom: id => { __calls.push(['rm', id]); __custom = []; },
+            mcpStatus: (id, ids) => setTimeout(() => __mv(id, JSON.stringify({ ok: true, value: JSON.stringify(Object.fromEntries(JSON.parse(ids).map(i => [i, { connected: i === 'custom_my', tools: 3 }]))) })), 5),
+            openrouterSignIn: id => { __calls.push(['or']); setTimeout(() => __mv(id, JSON.stringify({ ok: true, value: 'ok' })), 5); },
+            openrouterStatus: () => JSON.stringify({ signed_in: true, state: 'done', model: 'perplexity/sonar:online' }),
+            setModel: (p, m) => __calls.push(['model', p, m]), removeKey() {}, openSite() {} });
+        """
+        with sync_playwright() as p:
+            b, pg, errs = self.open(p)
+            try:
+                pg.evaluate(extra); pg.click('nav button[data-v=conn]'); pg.wait_for_timeout(300)
+                self.assertIn('OpenRouter', pg.inner_text('#orCard'))
+                self.assertEqual(pg.eval_on_selector('#orModel', 'e => e.value'), 'perplexity/sonar'); self.assertTrue(pg.is_checked('#orOnline'))
+                pg.select_option('#orModel', 'google/gemini-2.5-flash')
+                self.assertIn(['model', 'openrouter', 'google/gemini-2.5-flash:online'], pg.evaluate('__calls'))
+                pg.evaluate('MV16.refresh()'); pg.evaluate("document.getElementById('mcp16') || 0"); pg.wait_for_timeout(200)
+                pg.evaluate("() => { const d = document.querySelector('#mcp16 details'); if (d) d.open = true; }")
+                pg.fill('#cm16n', 'My Gen'); pg.fill('#cm16u', 'https://gen.example.com/mcp'); pg.fill('#cm16key', 'sk-12345678'); pg.click('#cm16add'); pg.wait_for_timeout(500)
+                self.assertIn(['add', 'My Gen', 'https://gen.example.com/mcp', 'video', 'KEY'], pg.evaluate('__calls'))
+                self.assertIn('My Gen', pg.inner_text('#mcp16')); self.assertIn('✓ מחובר', pg.inner_text('#mcp16'))
+                self.assertEqual(pg.evaluate("MV16.named('תעשה את זה עם my gen')"), ['custom_my'])
+                self.assertFalse(errs, errs)
+            finally: b.close()
+
 
 if __name__ == '__main__':
     unittest.main()
