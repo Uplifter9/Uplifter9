@@ -51,15 +51,18 @@ function watch(id, bubble, head) {
     let label = STAGE_HE[s.state] || s.state; if (s.chapters_total > 1 && s.state === 'rendering') label += ` · פרק ${s.chapters_done}/${s.chapters_total}`;
     if (s.scenes_total && s.state === 'rendering') label += ` · ${s.scenes_done}/${s.scenes_total}`; if (s.stage_note && s.state !== 'done') label += ' · ' + s.stage_note;
     st.textContent = label;
+    if (window.MV16) MV16.controls(id, bubble, s);
     if (s.steps) {   // orchestra: one line per sub-agent with its real state
       let o = bubble.querySelector('.orch'); if (!o) { bubble.querySelector('.progress:last-of-type').insertAdjacentHTML('beforebegin', '<div class="orch"></div>'); o = bubble.querySelector('.orch'); }
       const IC = { pending: '⏳', running: '⚙️', done: '✅', partial: '🟡', fallback: '↩️', error: '❌' };
       o.innerHTML = '<b>🎼 התזמורת</b>' + s.steps.map(x => `<div class="orow ${x.state}">${IC[x.state] || '•'} <span>${esc(x.agent)}</span> — ${esc(x.title)}${x.route ? ` <small>(${esc(x.route)})</small>` : ''}${x.detail ? ` · <small>${esc(x.detail)}</small>` : ''}</div>`).join('');
     }
     if (!shownPlan && s.plan) { shownPlan = true; bubble.querySelector('.progress').insertAdjacentHTML('beforebegin', boardHtml(s.plan)); scrollDown(); }
-    if (s.state === 'done' || s.state === 'error') {
-      clearInterval(t); S.busy = false; bubble.querySelector('.progress:last-of-type').remove();
-      if (s.state === 'error') { bubble.insertAdjacentHTML('beforeend', `<div class="warn block">${esc(s.error || 'שגיאה')}</div>`); }
+    if (s.state === 'done' || s.state === 'error' || s.state === 'stopped') {
+      clearInterval(t); S.busy = false; bubble.querySelector('.progress:last-of-type').remove(); bubble.querySelector('.jobctl')?.remove();
+      if (s.state === 'stopped') { bubble.insertAdjacentHTML('beforeend', `<div class="warn">⏹ ${esc(s.stage_note || 'ההפקה נעצרה')}</div><div class="row"><button class="btn" data-cont>↻ המשך מאיפה שנעצר</button></div>`);
+        bubble.querySelector('[data-cont]').onclick = e => { e.target.parentElement.remove(); api('/api/jobs/' + id + '/control', { action: 'continue' }).then(() => watch(id, bubble, true)).catch(er => toast(er.message)); }; }
+      else if (s.state === 'error') { bubble.insertAdjacentHTML('beforeend', `<div class="warn block">${esc(s.error || 'שגיאה')}</div>`); }
       else if (!s.video) { bubble.insertAdjacentHTML('beforeend', `<p>${esc(s.reply || 'אין שינוי')}</p>`); }
       else { if (s.reply) bubble.insertAdjacentHTML('beforeend', `<p>${esc(s.reply)}</p>`); bubble.insertAdjacentHTML('beforeend', resultHtml(id, s)); setContext(id, s.title); }
       scrollDown(); $('send').disabled = false;
@@ -81,6 +84,7 @@ async function send(ev) {
     if (S.mode !== 'code') { o.video_provider = $('provider').value; o.authorized = $('authorized').checked; }
     if (S.musicId) o.music_id = S.musicId;
     if ($('watermark').checked) o.watermark = true;
+    if (window.MV16) MV16.overrides(o);
     const j = await api('/api/agent/chat', { message: text, overrides: o, audio_id: S.musicId || undefined });
     if (j.kind === 'blocked') {
       bubble.innerHTML = `<div class="who">✨ הסוכן</div>${notesHtml(j.notes)}${boardHtml(j.plan)}${warnHtml(j.plan)}<div class="dl"><a href="#" onclick="showView('connections');return false">פתחו חיבורים</a></div>`;
@@ -189,12 +193,14 @@ const LV_STATE = { connected: 'מחובר — נמצאה התחברות בדפד
 function lvBar() {   // who drives (agent / you), file requests, downloads
   const st = LV.st, a = $('lvAgent'); a.hidden = !st.agent;
   if (st.agent) a.innerHTML = st.takeover ? '✋ אתם שולטים — הסוכן עצר' : `🤖 הסוכן עובד ב-${esc(st.agent_service || 'דפדפן')} <button id="lvTake">✋ קח שליטה</button>`;
+  if (window.MV16) MV16.tabs(st);
   const tk = $('lvTake'); if (tk) tk.onclick = () => api('/api/live/control', { take: true }).then(s => { LV.st = s; lvBar(); }).catch(e => toast(e.message));
   $('lvNative').hidden = !(st.backend && st.backend !== 'local');
   $('lvUp').hidden = !st.chooser; const dl = st.downloads || []; $('lvDl').hidden = !dl.length; $('lvDl').textContent = `📥 ${dl.length} קבצים ירדו לתיקיית browser-downloads`; $('lvDl').title = dl.map(d => d.name).join('\n');
 }
 async function lvAccounts() { try { const r = await api('/api/live/accounts', {}); document.querySelectorAll('.lvp').forEach(b => { const s = r.states[b.dataset.id] || 'unknown'; b.querySelector('.dot').dataset.s = s; b.title = LV_STATE[s]; }); } catch (e) { } }
-function lvPoint(e) { const img = $('lvImg'), r = img.getBoundingClientRect(), st = LV.st, k = Math.min(r.width / st.width, r.height / st.height), w = st.width * k;
+function lvPoint(e) {
+  if (LV.grid) return null; const img = $('lvImg'), r = img.getBoundingClientRect(), st = LV.st, k = Math.min(r.width / st.width, r.height / st.height), w = st.width * k;
   const x = (e.clientX - r.left - (r.width - w) / 2) / k, y = (e.clientY - r.top) / k; return x >= 0 && y >= 0 && x <= st.width && y <= st.height ? { x: Math.round(x), y: Math.round(y) } : null; }
 async function lvOpen(id, url) {
   document.querySelectorAll('.lvp').forEach(b => b.classList.toggle('on', b.dataset.id === id)); $('lvMsg').textContent = '⏳ פותח…'; $('lvMsg').hidden = false;
@@ -245,7 +251,7 @@ function wireLive() {
   setInterval(() => { if (document.hidden || !LV.st.open) return; api('/api/live/state', {}).then(s => { LV.st = s; if (s.url && document.activeElement !== $('lvUrl')) $('lvUrl').value = s.url; lvBar(); }).catch(() => { }); }, 2500);
   const img = $('lvImg'), scr = $('lvScreen');
   img.onerror = () => { if (LV.st.open) setTimeout(() => img.src = '/api/live/stream?q=70&_=' + Date.now(), 1500); };
-  scr.addEventListener('click', e => { if (e.target.closest('.lvover')) return; const p = lvPoint(e); if (p && LV.st.open) { scr.focus(); lvSend({ type: 'click', ...p }); } });
+  scr.addEventListener('click', e => { if (e.target.closest('.lvover')) return; if (LV.grid && window.MV16) return MV16.gridClick(e); const p = lvPoint(e); if (p && LV.st.open) { scr.focus(); lvSend({ type: 'click', ...p }); } });
   scr.addEventListener('wheel', e => { if (!LV.st.open) return; e.preventDefault(); const p = lvPoint(e) || { x: 50, y: 50 }; lvSend({ type: 'scroll', ...p, dy: Math.round(e.deltaY) }); }, { passive: false });
   scr.addEventListener('keydown', e => { if (!LV.st.open || e.ctrlKey || e.metaKey) return;
     if (e.key.length === 1) { e.preventDefault(); lvSend({ type: 'type', text: e.key }); }

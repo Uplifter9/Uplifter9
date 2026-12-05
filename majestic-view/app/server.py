@@ -95,7 +95,8 @@ def prompt_settings(body):
     if o.get('ratio') and o['ratio'] not in ('9:16','16:9','1:1','4:5'):raise ValueError('Invalid ratio')
     if o.get('agent_mode') and o['agent_mode'] not in ('auto','custom'):raise ValueError('Invalid agent_mode')
     if o.get('budget') is not None and (not isinstance(o['budget'],(int,float)) or not 0<=o['budget']<=1e7):raise ValueError('Invalid budget')
-    if o.get('seconds') is not None and (not isinstance(o['seconds'],(int,float)) or not 3<=o['seconds']<=4*3600):raise ValueError('Invalid duration')
+    if o.get('seconds') is not None and not ((isinstance(o['seconds'],(int,float)) and 3<=o['seconds']<=4*3600) or (isinstance(o['seconds'],str) and len(o['seconds'])<=40)):raise ValueError('Invalid duration')
+    if o.get('platform') is not None and (not isinstance(o['platform'],str) or not re.fullmatch(r'[a-z_]{0,20}',o['platform'])):raise ValueError('Invalid platform')
     if o.get('resolution') and int(o['resolution']) not in (360,480,720,1080,2160):raise ValueError('Invalid resolution')
     if o.get('voice') and o['voice'] not in ('none','auto','edge','local','elevenlabs','cartesia'):raise ValueError('Invalid voice')
     if o.get('route') and o['route'] not in ('auto','mcp','browser','api'):raise ValueError('Invalid route')
@@ -464,7 +465,7 @@ input,button{{box-sizing:border-box;width:100%;padding:14px;margin:8px 0;font:in
         if path in ('/studio','/studio/'):return self.send_bytes((ROOT/'app/classic.html').read_bytes(),'text/html; charset=utf-8')
         if path=='/api/siwc/status':return self.j(siwc.public_status())
         if path=='/api/cli/status':return self.j(cli_agents.status())
-        if path in ('/manifest.webmanifest','/sw.js','/icon-192.png','/icon-512.png','/extras.js','/media-library.js','/agent.js','/free.html','/offline.html','/tutorial.mp4','/classic.html','/studio6.js','/studio6.css','/planner.html','/agent7.js','/agent7.css'):
+        if path in ('/manifest.webmanifest','/sw.js','/icon-192.png','/icon-512.png','/extras.js','/media-library.js','/agent.js','/free.html','/offline.html','/tutorial.mp4','/classic.html','/studio6.js','/studio6.css','/planner.html','/agent7.js','/agent7.css','/agent16.js'):
             f=ROOT/'app'/path[1:]
             if f.is_file():
                 if path=='/tutorial.mp4':

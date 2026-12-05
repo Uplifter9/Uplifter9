@@ -74,7 +74,8 @@ def snapshot(providers=None, live=None):
         if p in live and (not d.get('updated') or live[p].get('checked_at', '') >= d.get('updated_iso', '')):
             bal, src, unit = live[p]['remaining'], 'live', live[p].get('unit', unit); full = full or live[p].get('limit')
         free = per == 0
-        out.append({'provider': p, 'balance': bal, 'full': full, 'unit': unit, 'source': src or ('free' if free else None),
+        from .connections import SERVICES
+        out.append({'provider': p, 'name': (SERVICES.get(p) or {}).get('name', p).split(' (')[0], 'balance': bal, 'full': full, 'unit': unit, 'source': src or ('free' if free else None),
                     'cost_per_clip': per, 'clips_left': (None if bal is None or not per else int(bal // per)),
                     'light': 'green' if free else level(bal, full, per), 'spent': d.get('spent', 0), 'updated': d.get('updated')})
     return out
