@@ -1,4 +1,4 @@
-# Majestic View 14 — ארכיטקטורה
+# Majestic View 16 — ארכיטקטורה
 
 ```
  טלפון (APK)                      מחשב / דפדפן                  
@@ -67,9 +67,29 @@
 - `app/server.py` → `produce()`: הלוח מתעדכן ב-`/api/jobs/<id>` בשדה `steps`, והממשק במחשב ובטלפון מציג שורה לכל תת־סוכן.
 - **מקביליות:**
   - תתי־סוכנים שעובדים דרך API או MCP רצים באמת במקביל.
-  - תתי־סוכנים שעובדים בדפדפן משתפים את תהליכון ה-Playwright היחיד, ולכן הם מתחלפים בתורות.
+  - תתי־סוכנים שעובדים בדפדפן (מגרסה 16) מקבלים לשונית משלהם, עד `MV_BROWSER_TABS` (ברירת מחדל 4), בתוך אותו תהליכון Playwright. כל משימה היא generator שמחזיר זמן המתנה, ומתזמן ב-`browser_agent._loop` מריץ אותן לסירוגין, כך שההמתנות לרינדור חופפות. קריאות ל-LLM רצות מחוץ לתהליכון.
   - קריינות, כתוביות, מיקס וחיבור הסצנות נעשים ב-`longform.render_project`.
 - כרטיס צפייה (`?t=`, ‏20 דקות) פותח רק את `final.mp4` ואת `thumbnail.jpg` לנגן בטלפון.
+
+## גרסה 16
+- `studio/mcp_presets.json`: שרתי ה-MCP הרשמיים לכל שירות, עם מקור וסוג התחברות. לשירות בלי שרת רשמי יש `url: null` וסיבה.
+- `studio/mcp_hub.py`:
+  - חיבור ב-OAuth של MCP (גילוי, רישום אוטומטי, PKCE, ‏`resource`). האסימונים ב-`providers/mcp_tokens` עם הרשאות 600.
+  - `open_session` משותף ל-stdio, ‏SSE ו-Streamable HTTP.
+  - בחירת כלי יצירה, מילוי ארגומנטים לפי הסכמה, ומעקב אחרי משימה (polling) עד שמגיע קישור למדיה.
+- `studio/credits.py`: יתרות (live / manual / estimated), נורות, מחיר לשוט ו-`Budget` להפקה.
+- `studio/autopilot.py`: בחירה אוטונומית לפי התאמה, נורה, מחיר, עומס ושם שצוין.
+- `studio/jobctl.py`: השהיה, המשך ועצירה. `checkpoint()` לפני כל צעד בתשלום ובין פרקי רינדור. "המשך" משתמש מחדש בקטעים שכבר נוצרו.
+- Endpoints חדשים:
+  - `/api/credits`
+  - `/api/jobs/<id>/control`
+  - `/api/mcp/(presets|connect|disconnect|tool|callback)`
+  - `/api/live/focus`
+  - `live_stream?grid=1`
+- **טלפון בלי מנוע:**
+  - `McpDirect.java`: לקוח MCP (Streamable HTTP, JSON-RPC, ‏Mcp-Session-Id) עם OAuth דרך Custom Tab וכתובת חזרה loopback (RFC 8252). האסימונים ב-Keystore.
+  - הקטעים נשמרים ב-cache ומוגשים לדף רק דרך `https://mv-clips.invalid/<שם>` (‏`shouldInterceptRequest`).
+  - `agent.html` (מודול `MV16`): תוכנית לפי מצב, תת־סוכן לכל שירות ב-`Promise.all`, ציור הקטעים בתוך `drawScene` ופסקול Suno במקום המוזיקה המקומית.
 
 ## פריסה
 - `cloud/oracle/install.sh`: Ubuntu, משתמש `mv`, ‏systemd, ‏Caddy עם כתובת ‎`<ip>.sslip.io`‎ ו-HTTPS אוטומטי, והמנוע על 127.0.0.1:8790.

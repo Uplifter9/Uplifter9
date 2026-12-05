@@ -45,7 +45,7 @@ public class MainActivity extends Activity {
     static final int PICK = 12, MIC = 13, SAVE = 14, VOICE = 15;
     static final int MAX_EXPORT_B64 = 140_000_000;
     volatile boolean localPage; byte[] pendingExport; String voiceCb;
-    SecureStore store; SiwcCore siwc; HostedDirect hosted; WebView inApp; android.widget.LinearLayout inAppBox; android.widget.TextView inAppUrl; TextToSpeech tts; volatile boolean ttsReady;
+    SecureStore store; SiwcCore siwc; HostedDirect hosted; McpDirect mcp; WebView inApp; android.widget.LinearLayout inAppBox; android.widget.TextView inAppUrl; TextToSpeech tts; volatile boolean ttsReady;
     final Map<String, String> ttsCallbacks = new HashMap<>();
     static final java.util.List<String> SITES = Arrays.asList("signup.cloud.oracle.com", "cloud.oracle.com", "suno.com", "www.meta.ai", "labs.google", "klingai.com", "grok.com", "app.runwayml.com", "hailuoai.video",
         "www.midjourney.com", "sora.com", "elevenlabs.io", "play.cartesia.ai", "www.pexels.com", "chatgpt.com", "claude.ai", "gemini.google.com", "aistudio.google.com",
@@ -238,6 +238,18 @@ public class MainActivity extends Activity {
             if (project != null && !project.trim().matches("[A-Za-z0-9-]{0,80}")) return;
             hosted.setKey(id, key, project == null ? null : project.trim());
         }
+        // MCP straight from the phone (no engine). Tokens stay in the Keystore store; the page gets status only.
+        @JavascriptInterface public void mcpStatus(String cb, String ids) { if (allowed()) async(cb, () -> mcp.status(new JSONArray(ids)).toString()); }
+        @JavascriptInterface public void mcpConnect(String cb, String id) { if (allowed() && id != null && McpDirect.SERVERS.containsKey(id)) async(cb, () -> mcp.begin(id).toString()); }
+        @JavascriptInterface public void mcpDisconnect(String id) { if (allowed() && id != null && id.matches("[a-z_]{2,20}")) mcp.disconnect(id); }
+        @JavascriptInterface public void mcpTools(String cb, String id) { if (allowed() && McpDirect.SERVERS.containsKey(id)) async(cb, () -> McpDirect.names(mcp.listTools(id)).toString()); }
+        @JavascriptInterface public void mcpSetTool(String id, String tool) { if (allowed() && McpDirect.SERVERS.containsKey(id) && tool != null && tool.matches("[A-Za-z0-9_.:-]{1,80}")) { try { mcp.setTool(id, tool); } catch (Exception ignored) {} } }
+        @JavascriptInterface public void mcpGenerate(String cb, String id, String kind, String prompt, double seconds, String ratio) {
+            if (!allowed() || !McpDirect.SERVERS.containsKey(id) || prompt == null || prompt.length() > 4000) return;
+            final String k = "music".equals(kind) || "image".equals(kind) ? kind : "video", r = ratio != null && ratio.matches("\\d{1,2}:\\d{1,2}") ? ratio : "16:9";
+            async(cb, () -> mcp.generate(id, k, prompt, Math.max(2, Math.min(20, seconds)), r).toString());
+        }
+        @JavascriptInterface public void mcpClearClips() { if (allowed()) { File d = new File(getCacheDir(), "clips"); File[] fs = d.listFiles(); if (fs != null) for (File f : fs) f.delete(); } }
         @JavascriptInterface public void hostedRemoveKey(String id) { if (allowed() && HostedDirect.known(id)) hosted.removeKey(id); }
         @JavascriptInterface public void hostedStart(String cb, String id) { if (allowed()) async(cb, () -> hosted.start(id).toString()); }
         @JavascriptInterface public void hostedStop(String cb) { if (allowed()) async(cb, () -> hosted.stop().toString()); }
@@ -344,6 +356,7 @@ public class MainActivity extends Activity {
     @Override public void onCreate(Bundle state) {
         super.onCreate(state);
         store = new SecureStore(this); siwc = new SiwcCore(store); hosted = new HostedDirect(store);
+        mcp = new McpDirect(store, getCacheDir(), url -> { Uri u = publicHttps(url); if (u != null) runOnUiThread(() -> openCustomTab(u)); });
         tts = new TextToSpeech(this, s -> ttsReady = s == TextToSpeech.SUCCESS);
         tts.setOnUtteranceProgressListener(new UtteranceProgressListener() {
             @Override public void onStart(String id) {}
@@ -358,6 +371,16 @@ public class MainActivity extends Activity {
         CookieManager.getInstance().setAcceptThirdPartyCookies(web, false);
         web.setWebViewClient(new WebViewClient() {
             @Override public void onPageStarted(WebView v, String url, android.graphics.Bitmap f) { localPage = url != null && url.startsWith("file:///android_asset/"); }
+            /** Clips made through MCP are served to the bundled page from the app cache at https://mv-clips.invalid/<name>. */
+            @Override public WebResourceResponse shouldInterceptRequest(WebView v, WebResourceRequest r) {
+                Uri u = r.getUrl();
+                if (!localPage || !"mv-clips.invalid".equals(u.getHost()) || !"https".equals(u.getScheme())) return null;
+                String name = u.getLastPathSegment(); Map<String, String> h = new HashMap<>(); h.put("Access-Control-Allow-Origin", "*"); h.put("Cache-Control", "no-store");
+                File f = name != null && name.matches("[a-z_]{2,20}-[A-Za-z0-9]{1,12}\\.[a-z0-9]{2,4}") ? new File(new File(getCacheDir(), "clips"), name) : null;
+                if (f == null || !f.isFile()) return new WebResourceResponse("text/plain", "utf-8", 404, "Not Found", h, new java.io.ByteArrayInputStream(new byte[0]));
+                String ext = name.substring(name.lastIndexOf('.') + 1); String mime = ext.matches("mp3") ? "audio/mpeg" : ext.matches("wav|m4a") ? "audio/" + ext : ext.matches("png|webp") ? "image/" + ext : ext.matches("jpe?g") ? "image/jpeg" : ext.equals("mov") ? "video/quicktime" : "video/" + ext;
+                try { return new WebResourceResponse(mime, null, 200, "OK", h, new FileInputStream(f)); } catch (Exception e) { return null; }
+            }
             @Override public boolean shouldOverrideUrlLoading(WebView v, WebResourceRequest r) {
                 Uri u = r.getUrl(); if (sameOrigin(u)) return false;
                 if (localPage && !r.isForMainFrame() && "https".equals(u.getScheme())) return false;   // hosted live view inside the browser tab
