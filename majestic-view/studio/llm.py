@@ -48,11 +48,9 @@ def active():
 def available(): return active()[0] is not None
 
 def _extract_json(text):
-    text = text.strip()
-    m = re.search(r'```(?:json)?\s*(\{.*\}|\[.*\])\s*```', text, re.S)
-    if m: text = m.group(1)
-    start = min([i for i in (text.find('{'), text.find('[')) if i >= 0] or [0])
-    return json.loads(text[start:])
+    """Model / chat-app replies: fenced or surrounded JSON, Hebrew abbreviations with raw quotes, trailing commas… (see loosejson)."""
+    from .loosejson import loads
+    return loads(text)
 
 def complete_json(system, user, schema=None, max_tokens=16000, provider=None, model=None):
     """Ask the active model for one JSON object. Raises LLMUnavailable if nothing is connected."""
@@ -112,6 +110,7 @@ BOARD_SCHEMA = {'type': 'object', 'additionalProperties': False, 'required': ['t
 
 BOARD_SYSTEM = """You are the director of Majestic View, a video studio. Write a complete storyboard as JSON.
 Rules:
+- Output valid JSON only. Inside strings never use a plain double quote: write Hebrew abbreviations with ״ (צה״ל, ארה״ב) or escape it.
 - Write titles, subtitles, narration and labels in the requested language (Hebrew by default). Narration is what the voice says; keep each scene to 1–2 sentences.
 - Pick a style per scene from the enum. Use infographic only with real numbers you are sure of (values + labels, unit like "%"); timeline items must start with a year; process items are short steps; compare uses items as "left|right" pairs.
 - illustration = painted landscape scene; set scene_kind to one of sea, mountains, city, forest, desert, space, snow, rain, field.

@@ -111,14 +111,22 @@ public class MainActivity extends Activity {
             if (!allowed() || text == null) return;
             if (!ttsReady) { callback(cb, err(new Exception("מנוע הקראה לא זמין במכשיר"))); return; }
             try {
-                Locale loc = "en".equals(lang) ? Locale.US : new Locale("he", "IL");
-                if (tts.isLanguageAvailable(loc) < TextToSpeech.LANG_AVAILABLE) { callback(cb, err(new Exception("אין קול בשפה הזו במכשיר — התקינו קול עברי בהגדרות ההקראה"))); return; }
+                Locale loc = pickVoice("en".equals(lang));
+                if (loc == null) {   // no voice for this language on the device: offer the system's voice download once, then explain
+                    if (!"asked".equals(store.get("tts_install"))) { store.put("tts_install", "asked"); runOnUiThread(() -> { try { startActivity(new Intent(TextToSpeech.Engine.ACTION_INSTALL_TTS_DATA)); } catch (Exception ignored) {} }); }
+                    callback(cb, err(new Exception("אין במכשיר קול " + ("en".equals(lang) ? "באנגלית" : "בעברית") + " למנוע ההקראה. נפתח מסך הורדת הקולות של המכשיר — אחרי ההורדה הקריינות תעבוד.")));
+                    return;
+                }
                 tts.setLanguage(loc); tts.setSpeechRate(rate > 0 ? rate : 1f);
                 File f = new File(getCacheDir(), "tts_" + System.nanoTime() + ".wav"); String uid = f.getName();
                 synchronized (ttsCallbacks) { ttsCallbacks.put(uid, cb + "\n" + f.getAbsolutePath()); }
                 Bundle params = new Bundle();
                 if (tts.synthesizeToFile(text.length() > 3900 ? text.substring(0, 3900) : text, params, f, uid) != TextToSpeech.SUCCESS) callback(cb, err(new Exception("ההקראה נכשלה")));
             } catch (Exception e) { callback(cb, err(e)); }
+        }
+        @JavascriptInterface public void keepAwake(boolean on) {
+            if (!allowed()) return;
+            runOnUiThread(() -> { if (on) getWindow().addFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON); else getWindow().clearFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON); });
         }
         @JavascriptInterface public void voice(String cb, String lang) {
             if (!allowed()) return; voiceCb = cb;
@@ -410,6 +418,14 @@ public class MainActivity extends Activity {
             catch (Exception e) { Toast.makeText(this, "פתחו בדפדפן להורדה", Toast.LENGTH_LONG).show(); }
         });
         loadLocal("agent.html");
+    }
+
+    /** A usable voice: Hebrew is "he" or the legacy "iw" depending on the engine; also accepts network voices. */
+    Locale pickVoice(boolean en) {
+        Locale[] tries = en ? new Locale[]{Locale.US, Locale.UK, Locale.ENGLISH} : new Locale[]{new Locale("he", "IL"), new Locale("iw", "IL"), new Locale("he"), new Locale("iw"), Locale.forLanguageTag("he-IL")};
+        for (Locale l : tries) { try { if (tts.isLanguageAvailable(l) >= TextToSpeech.LANG_AVAILABLE) return l; } catch (Exception ignored) {} }
+        try { if (tts.getVoices() != null) for (android.speech.tts.Voice v : tts.getVoices()) { String lg = v.getLocale().getLanguage(); if (en ? lg.equals("en") : (lg.equals("he") || lg.equals("iw") || lg.equals("heb"))) { tts.setVoice(v); return v.getLocale(); } } } catch (Exception ignored) {}
+        return null;
     }
 
     void finishTts(String uid, String error) {

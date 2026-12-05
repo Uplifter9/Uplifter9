@@ -63,6 +63,8 @@ video{width:100%;border-radius:14px;margin-top:8px;background:#000}
 .pv:active{transform:scale(.96)}.pv:hover{border-color:rgba(167,139,250,.7)}.pv i{font-style:normal;font-size:22px}.pv small{font-weight:400;opacity:.6;font-size:11px}
 .pgh{margin:12px 0 0;font-size:13px;opacity:.75}
 .row{display:flex;gap:6px;margin-top:8px;flex-wrap:wrap}
+.fade{opacity:0;transition:opacity .4s}.warn{transition:opacity .4s;position:relative}.wx{float:left;border:0;background:transparent;color:inherit;font-size:14px;padding:0 4px;opacity:.7}
+#cap{font:inherit;font-size:13px;color:var(--ink);background:rgba(255,255,255,.08);border:1px solid var(--line);border-radius:10px;padding:6px 8px}
 .sw16{border:1px solid var(--line);background:rgba(255,255,255,.08);color:var(--ink);font:inherit;font-size:13px;border-radius:10px;padding:6px 9px;white-space:nowrap}.sw16.on{background:linear-gradient(120deg,rgba(124,77,255,.55),rgba(0,200,255,.45));color:#fff}
 .ic16{border:1px solid var(--line);background:rgba(255,255,255,.08);color:var(--ink);font-size:15px;border-radius:10px;padding:4px 8px}
 .opts #budget16{width:110px}.opts [hidden]{display:none}
@@ -125,7 +127,7 @@ input.f,select.f,textarea.f{width:100%;font:inherit;font-size:14px;color:var(--i
   <form class="composer" id="composer">
     <div class="acts" id="acts" hidden aria-live="polite"></div>
     <div class="opts"><input id="len" placeholder="אורך: 30 שניות"><select id="ratio"><option value="9:16">אנכי 9:16</option><option value="16:9">אופקי 16:9</option><option value="1:1">ריבועי</option></select>
-      <select id="res"><option value="540">540p</option><option value="720">720p</option><option value="360">360p חסכוני</option></select></div>
+      <select id="res"><option value="540">540p</option><option value="720">720p</option><option value="360">360p חסכוני</option></select><button type="button" class="sw16 on" id="voiceSw" aria-pressed="true">🎙 קריינות</button><select id="cap" aria-label="מיקום הכתוביות"><option value="bottom">כתוביות למטה</option><option value="middle">כתוביות באמצע</option><option value="top">כתוביות למעלה</option><option value="off">בלי כתוביות</option></select></div>
     <div class="inrow"><button type="button" class="ic" id="mic" aria-label="הקלטה">🎤</button><textarea id="msg" rows="1" placeholder="למשל: סרטון הסבר על מחזור המים, 30 שניות, עם קריינות"></textarea><button class="ic send" aria-label="שלח">➤</button></div>
     <div class="ctx" id="ctx" hidden>✏️ עורכים את הסרטון האחרון — כתבו מה לשנות, או <a href="#" id="newv" style="color:var(--a2)">סרטון חדש</a></div>
   </form>
@@ -223,20 +225,63 @@ function parseRequest(text) {
   let secs = (+$('len').dataset.secs || 0) || duration($('len').value) || duration(instr) || (lines.length ? Math.max(lines.length * 5, lines.join(' ').split(/\s+/).length / 2.3) : 30);
   let ratio = $('ratio').value; if (any(instr, ['אופקי', 'יוטיוב', 'youtube'])) ratio = '16:9'; if (any(instr, ['ריבועי'])) ratio = '1:1'; if (any(instr, ['אנכי', 'ריל', 'טיקטוק', 'סטורי'])) ratio = '9:16';
   let mood = 'cinematic'; for (const [k, ws] of Object.entries(MOODS)) if (any(instr, ws)) { mood = k; break; }
-  const voice = any(instr, ['בלי קריינות', 'ללא קריינות']) ? false : any(instr, ['קריינות', 'קריין', 'עם קול', 'מדובב', 'narration']);
+  const voice = any(instr, ['בלי קריינות', 'ללא קריינות']) ? false : any(instr, ['קריינות', 'קריין', 'עם קול', 'מדובב', 'narration']) || ($('voiceSw') ? $('voiceSw').classList.contains('on') : true);
   const music = !any(instr, ['בלי מוזיקה', 'ללא מוזיקה']);
   const topic = ((instr.match(/(?:על|בנושא)\s+(.+)/) || [])[1] || instr).split(/[,.]|\s(?:באורך|עם|אנכי|אופקי|ריבועי)\s/)[0].trim().slice(0, 90) || 'Majestic View';
   const style = any(instr, ['מאויר', 'ציורי', 'איור', 'נוף']) ? 'illustration' : any(instr, ['קינטי', 'טיפוגרפיה', 'ריל']) ? 'kinetic' : null;
-  return { request: text, topic, secs, ratio, mood, voice, music, lines, style, lang: /[א-ת]/.test(text) ? 'he' : 'en' };
+  let cap = $('cap') ? $('cap').value : 'bottom'; if (any(instr, ['כתוביות למעלה'])) cap = 'top'; if (any(instr, ['כתוביות באמצע'])) cap = 'middle'; if (any(instr, ['כתוביות למטה'])) cap = 'bottom'; if (any(instr, ['בלי כתוביות'])) cap = 'off';
+  return { request: text, topic, secs, ratio, mood, voice, music, lines, style, cap, lang: /[א-ת]/.test(text) ? 'he' : 'en' };
 }
 
 /* ===================== storyboard ===================== */
 const STYLES = ['title', 'aurora', 'kinetic', 'infographic', 'listicle', 'quote', 'lyrics', 'news', 'timeline', 'compare', 'countdown', 'illustration', 'process'];
 const BOARD_SYSTEM = `You are the director of Majestic View, a video studio. Write a complete storyboard as JSON:
 {"title": string, "mood": one of cinematic|epic|upbeat|calm|dramatic|electronic|playful, "scenes": [{"style": one of ${STYLES.join('|')}, "title": string, "subtitle": string, "narration": string, "values": number[], "labels": string[], "unit": string, "items": string[], "scene_kind": string}]}
-Rules: write all text in the requested language (Hebrew by default). Narration = what the voice says, 1–2 sentences per scene. infographic only with real numbers you are sure of; timeline items start with a year; process items are short steps; illustration needs scene_kind (sea, mountains, city, forest, desert, space, snow, field). Never invent facts. First scene = opening title, last = closing line. Return only JSON.`;
+Rules: write all text in the requested language (Hebrew by default). Narration = what the voice says, 1–2 sentences per scene. infographic only with real numbers you are sure of; timeline items start with a year; process items are short steps; illustration needs scene_kind (sea, mountains, city, forest, desert, space, snow, field). Never invent facts. First scene = opening title, last = closing line. Return only JSON (no markdown). Inside strings never use a plain double quote: write Hebrew abbreviations with ״ (for example צה״ל, ארה״ב) or escape it as \\\".`;
 function manualPrompt(r) { return BOARD_SYSTEM + '\n\nRequest: ' + JSON.stringify({ request: r.request, language: r.lang, total_seconds: r.secs, scene_count: Math.max(3, Math.round(r.secs / 5)) }); }
-function extractJson(t) { const m = t.match(/```(?:json)?\s*([\s\S]*?)```/); t = m ? m[1] : t; const i = t.indexOf('{'), j = t.lastIndexOf('}'); return JSON.parse(t.slice(i, j + 1)); }
+// Forgiving JSON for chat-app replies — same algorithm as studio/loosejson.py (Hebrew צה"ל-style quotes, “smart” quotes, trailing commas, comments, cut-off replies).
+function looseJson(text) {
+  let t = String(text).replace(/[﻿​-‏‪-‮⁦-⁩]/g, '').replace(/ /g, ' ').replace(/：/g, ':');
+  const blocks = [...t.matchAll(/```[a-zA-Z]*\s*([\s\S]*?)```/g)].map(m => m[1]).filter(b => /[{[]/.test(b));
+  if (blocks.length) t = blocks.sort((a, b) => b.length - a.length)[0];
+  const st = [t.indexOf('{'), t.indexOf('[')].filter(i => i >= 0); if (!st.length) throw new Error('לא נמצא JSON בטקסט שהודבק');
+  t = t.slice(Math.min(...st)); try { return JSON.parse(t); } catch (e) { }
+  const OQ = '"“”„', n = t.length, out = [], stack = []; let i = 0, q = null;
+  const last = () => { let k = out.length - 1; while (k >= 0 && /^\s+$/.test(out[k])) k--; return k >= 0 ? out[k] : ''; };
+  const dropComma = () => { let k = out.length - 1; while (k >= 0 && /^\s+$/.test(out[k])) k--; if (k >= 0 && out[k] === ',') out.splice(k, 1); };
+  const needComma = () => { const l = last(); if (l && /[}\]"0-9el]$/.test(l) && stack.length && !['[', '{', ',', ':'].includes(l)) out.push(','); };
+  const CONST = { true: 'true', false: 'false', null: 'null', True: 'true', False: 'false', None: 'null', NaN: 'null', undefined: 'null' };
+  while (i < n) {
+    const c = t[i];
+    if (q) {
+      if (c === '\\') { out.push(t.slice(i, i + 2)); i += 2; continue; }
+      if ((q === '"' && OQ.includes(c)) || (q === "'" && c === "'")) {
+        let j = i + 1; while (j < n && ' \t\r\n'.includes(t[j])) j++; const nx = j < n ? t[j] : '';
+        if (nx === '' || ',}]:'.includes(nx) || (q === '"' && OQ.includes(nx)) || (nx === '/' && '/*'.includes(t[j + 1] || '#'))) { out.push('"'); q = null; } else out.push('\\"');
+        i++; continue;
+      }
+      out.push(c === '"' ? '\\"' : c === '\n' ? '\\n' : c === '\t' ? '\\t' : (c === '\r' || c.charCodeAt(0) < 32) ? '' : c); i++; continue;
+    }
+    if (OQ.includes(c) || c === "'") { needComma(); q = c === "'" ? "'" : '"'; out.push('"'); i++; continue; }
+    if (c === '/' && t[i + 1] === '/') { while (i < n && t[i] !== '\n') i++; continue; }
+    if (c === '/' && t[i + 1] === '*') { const e = t.indexOf('*/', i + 2); i = e < 0 ? n : e + 2; continue; }
+    if (c === '{' || c === '[') { needComma(); stack.push(c); out.push(c); i++; continue; }
+    if (c === '}' || c === ']') { dropComma(); stack.pop(); out.push(c); i++; if (!stack.length) break; continue; }
+    if (c === ',') { if (![',', '[', '{'].includes(last())) out.push(','); i++; continue; }
+    const m = /^[A-Za-z_$֐-׿][\w$֐-׿.\-]*/.exec(t.slice(i, i + 200));
+    if (m) { const w = m[0]; let j = i + w.length; while (j < n && ' \t'.includes(t[j])) j++; needComma();
+      if (t[j] === ':') out.push(JSON.stringify(w)); else if (w in CONST) out.push(CONST[w]);
+      else { let e = i; while (e < n && !',}]\n'.includes(t[e])) e++; out.push(JSON.stringify(t.slice(i, e).trim())); j = e; }
+      i = j; continue; }
+    if ('-+.0123456789'.includes(c)) { const m2 = /^[-+]?(\d+\.?\d*|\.\d+)([eE][-+]?\d+)?/.exec(t.slice(i, i + 40));
+      if (m2) { needComma(); let num = m2[0].replace(/^\+/, ''); if (num.startsWith('.')) num = '0' + num; else if (num.startsWith('-.')) num = '-0' + num.slice(1); if (num.endsWith('.')) num += '0'; out.push(num); i += m2[0].length; continue; } }
+    out.push(c); i++;
+  }
+  if (q) out.push('"'); dropComma(); if (last() === ':') out.push('null');
+  for (const s of stack.reverse()) { dropComma(); out.push(s === '{' ? '}' : ']'); }
+  try { return JSON.parse(out.join('')); } catch (e) { throw new Error('ה-JSON שהודבק פגום גם אחרי תיקון אוטומטי (' + e.message + '). נסו להעתיק שוב את כל התשובה, כולל הסוגריים { }.'); }
+}
+function extractJson(t) { const v = looseJson(t); return Array.isArray(v) ? { scenes: v } : v; }
 // Models often answer with near-miss keys (stat / bullets / steps / points); accept them instead of dropping content.
 function tolerant(x) {
   const arr = v => Array.isArray(v) ? v : [];
@@ -263,6 +308,18 @@ function ruleBoard(r) {
 }
 
 /* ===================== drawing ===================== */
+if (!CanvasRenderingContext2D.prototype.roundRect) CanvasRenderingContext2D.prototype.roundRect = function (x, y, w, h, r) { r = Math.max(0, Math.min(+r || 0, Math.abs(w) / 2, Math.abs(h) / 2)); this.moveTo(x + r, y); this.arcTo(x + w, y, x + w, y + h, r); this.arcTo(x + w, y + h, x, y + h, r); this.arcTo(x, y + h, x, y, r); this.arcTo(x, y, x + w, y, r); this.closePath(); return this; };
+// subtitles of the narration, timed in short chunks, at the position the user chose
+function captions(ctx, W, H, sc, t, d, pos) {
+  const txt = (sc.narration || '').trim(); if (!txt || pos === 'off' || sc.style === 'kinetic' || sc.style === 'lyrics' || sc.style === 'quote') return;
+  const words = txt.split(/\s+/), chunk = Math.max(3, Math.min(8, Math.ceil(words.length / Math.max(1, Math.round((sc.speak || d) / 2.2))))), groups = [];
+  for (let i = 0; i < words.length; i += chunk) groups.push(words.slice(i, i + chunk).join(' '));
+  const t0 = sc.audio ? .25 : .15, span = Math.max(.5, (sc.speak || d - .3) - t0) / groups.length, k = Math.min(groups.length - 1, Math.max(0, Math.floor((t - t0) / span)));
+  if (t < t0) return; const z = Math.min(W, H), size = z * .042, y = pos === 'top' ? H * .1 : pos === 'middle' ? H * .5 : H * .86;
+  ctx.save(); ctx.font = `700 ${Math.round(size)}px Rubik`; const lines = wrapLines(ctx, groups[k], W * .84), bw = Math.min(W * .9, Math.max(...lines.map(l => ctx.measureText(l).width)) + size * 1.2), bh = lines.length * size * 1.25 + size * .6;
+  ctx.globalAlpha = .62; ctx.fillStyle = '#05060f'; ctx.beginPath(); ctx.roundRect(W / 2 - bw / 2, y - bh / 2, bw, bh, size * .4); ctx.fill(); ctx.restore();
+  text(ctx, groups[k], W / 2, y, size, { weight: 700, maxW: W * .84 });
+}
 const THEMES = { cinematic: ['#120a1e', '#2a1640', ['#7c4dff', '#00c8ff', '#ff40aa'], '#6ee7ff'], epic: ['#140c06', '#3a1c0c', ['#ff8a3d', '#ffcf5c', '#ff4060'], '#ffcf6b'],
   upbeat: ['#1c0a2a', '#3a1450', ['#ff5ad0', '#8c5aff', '#5adcff'], '#ffa0e6'], calm: ['#04182a', '#06324a', ['#00a0ff', '#00ffc8', '#3c5aff'], '#5affdc'],
   dramatic: ['#0a0a10', '#1c1c28', ['#7878a0', '#c03050', '#4646a0'], '#ff7a90'], electronic: ['#081c1a', '#0c3028', ['#3cffaa', '#00c8a0', '#b4ff78'], '#aaffd2'], playful: ['#2a1030', '#481a50', ['#ffb03c', '#ff5ab4', '#5ac8ff'], '#ffd060'] };
@@ -402,16 +459,18 @@ async function produce(r, board, bubble) {
     const short = +$('res').value, [a, b] = r.ratio.split(':').map(Number), W = Math.round(short * a / Math.min(a, b) / 2) * 2, H = Math.round(short * b / Math.min(a, b) / 2) * 2;
     const ac = new (window.AudioContext || window.webkitAudioContext)(); await ac.resume();
     const dest = ac.createMediaStreamDestination(), master = ac.createGain(), musicBus = ac.createGain(); master.gain.value = .9; master.connect(dest); musicBus.gain.value = r.music ? .55 : 0; musicBus.connect(master);
-    const nat = native(), voiceOn = r.voice && nat && JSON.parse(nat.status() || '{}').tts;
+    const nat = native(); let voiceOn = r.voice && nat && JSON.parse(nat.status() || '{}').tts;
+    for (let k = 0; r.voice && nat && !voiceOn && k < 10; k++) { await new Promise(res => setTimeout(res, 300)); voiceOn = JSON.parse(nat.status() || '{}').tts; }   // the speech engine may still be starting
     const per = Math.max(2, r.secs / board.scenes.length); const scenes = board.scenes.map(s => ({ ...s, d: per }));
     if (r.voice && !voiceOn) bubble.insertAdjacentHTML('beforeend', '<div class="warn">קריינות לא זמינה (אין מנוע הקראה במכשיר או בדפדפן הזה) — הסרטון יופק עם מוזיקה וכתובית.</div>');
-    const vAct = voiceOn ? ACT.add('🎙️', 'קריינות', 'מקריא במנוע הדיבור של המכשיר') : null;
+    let ttsErr = null; const vAct = voiceOn ? ACT.add('🎙️', 'קריינות', 'מקריא במנוע הדיבור של המכשיר') : null;
     if (voiceOn) for (let i = 0; i < scenes.length; i++) {
       set(i / scenes.length * .3, `מכין קריינות ${i + 1}/${scenes.length}`); vAct.set(i / scenes.length, `סצנה ${i + 1}/${scenes.length}`);
       if (!scenes[i].narration) continue;
-      try { const buf = await ac.decodeAudioData(b64ToBuf(await call('tts', scenes[i].narration, r.lang, 1.0))); scenes[i].audio = buf; scenes[i].d = Math.max(scenes[i].d, buf.duration + .5); } catch (e) { console.warn(e); }
+      try { const buf = await ac.decodeAudioData(b64ToBuf(await call('tts', scenes[i].narration, r.lang, 1.0))); scenes[i].audio = buf; scenes[i].speak = buf.duration + .25; scenes[i].d = Math.max(scenes[i].d, buf.duration + .5); } catch (e) { ttsErr = ttsErr || e.message; }
     }
-    vAct && vAct.ok('הקריינות מוכנה');
+    if (vAct) { const n = scenes.filter(x => x.audio).length; if (n) vAct.ok(`הקריינות מוכנה (${n} סצנות)`); else vAct.fail(ttsErr || 'הקריינות נכשלה'); }
+    if (ttsErr) bubble.insertAdjacentHTML('beforeend', `<div class="warn">🎙 ${esc(ttsErr)}</div>`);
     const total = scenes.reduce((s, x) => s + x.d, 0);
     const canvas = document.createElement('canvas'); canvas.width = W; canvas.height = H; canvas.className = 'live'; WORK.node('🎬 מרנדר את הסרטון — בזמן אמת', canvas); const ctx = canvas.getContext('2d');
     const mAct = r.music ? ACT.add('🎵', 'מוזיקה', `פסקול ${mood} מקורי (מנוע הצליל המקומי)`) : null, rAct = ACT.add('🎬', 'רינדור', 'מצייר סצנות ומקליט וידאו');
@@ -426,10 +485,14 @@ async function produce(r, board, bubble) {
     scenes.forEach((s, i) => { s.t0 = acc; if (s.audio) { const src = ac.createBufferSource(); src.buffer = s.audio; src.connect(master); src.start(start + acc + .25);
         musicBus.gain.setTargetAtTime(r.music ? .2 : 0, start + acc + .2, .1); musicBus.gain.setTargetAtTime(r.music ? .55 : 0, start + acc + .25 + s.audio.duration, .3); }
       if (i > 0) whoosh(ac, master, start + acc - .25, noise); acc += s.d; });
-    rec.start(500);
+    rec.start(500); N && N.keepAwake && N.keepAwake(true); let bad = 0;
+    const vis = () => { if (document.hidden) { try { rec.pause(); } catch (e) { } ac.suspend(); } else { ac.resume().then(() => { try { rec.resume(); } catch (e) { } }); } };
+    document.addEventListener('visibilitychange', vis);
     await new Promise(res => { const tick = () => { const t = ac.currentTime - start; if (t >= total) return res();
-      let i = scenes.length - 1; while (i > 0 && scenes[i].t0 > t) i--; const s = scenes[i]; drawScene(ctx, W, H, s, Math.max(0, t - s.t0), s.d, th, 7 + i * 13);
+      let i = scenes.length - 1; while (i > 0 && scenes[i].t0 > t) i--; const s = scenes[i], lt = Math.max(0, t - s.t0);
+      try { drawScene(ctx, W, H, s, lt, s.d, th, 7 + i * 13); captions(ctx, W, H, s, lt, s.d, r.cap || 'bottom'); } catch (e) { if (!bad++) console.warn('frame', e); try { background(ctx, W, H, lt, th, 7 + i * 13); text(ctx, s.title || '', W / 2, H / 2, Math.min(W, H) * .06, { maxW: W * .84 }); } catch (e2) { } }
       set(.3 + .7 * Math.max(0, t) / total, `מרנדר ${Math.round(Math.max(0, t))}/${Math.round(total)} שניות`); rAct.set(Math.max(0, t) / total, `סצנה ${i + 1}/${scenes.length}`); mAct && mAct.set(Math.max(0, t) / total); requestAnimationFrame(tick); }; requestAnimationFrame(tick); });
+    document.removeEventListener('visibilitychange', vis); N && N.keepAwake && N.keepAwake(false);
     rec.stop(); await done; ac.close(); canvas.remove(); rAct.ok('הסרטון מוכן'); mAct && mAct.ok('הפסקול שולב');
     const blob = new Blob(parts, { type: mime.split(';')[0] }), url = URL.createObjectURL(blob);
     set.done();
@@ -440,7 +503,7 @@ async function produce(r, board, bubble) {
     bubble.querySelector('.again').onclick = () => WORK.result('🎬 ' + (board.title || 'הסרטון'), `<video controls playsinline autoplay src="${url}"></video>`);
     last = { r, board }; $('ctx').hidden = false; $('feed').scrollTop = 1e9; window.__lastVideo = blob;
   } catch (e) { bubble.insertAdjacentHTML('beforeend', `<div class="warn">${esc(e.message)}</div>`); ACT.add('⚠️', 'הפקה', '').fail(e.message); if (WORK.mode === 'node') WORK.close(); }
-  finally { busy = false; }
+  finally { busy = false; N && N.keepAwake && N.keepAwake(false); }
 }
 function saveBlob(blob) {
   if (!N || !N.save) { const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = 'majestic-view.' + (blob.type.includes('mp4') ? 'mp4' : 'webm'); a.click(); return; }
@@ -564,6 +627,14 @@ const EX = ['סרטון הסבר על מחזור המים, 30 שניות, עם �
 $('examples').innerHTML = EX.map((x, i) => `<button type="button" data-i="${i}">${esc(x.split('\n')[0])}</button>`).join('');
 $('examples').querySelectorAll('button').forEach(b => b.onclick = () => { $('msg').value = EX[b.dataset.i]; $('msg').focus(); });
 $('composer').onsubmit = send;
+new MutationObserver(ms => ms.forEach(m => m.addedNodes.forEach(n => {
+  const ws = n.nodeType === 1 ? (n.classList.contains('warn') ? [n] : [...n.querySelectorAll('.warn')]) : [];
+  ws.forEach(w => { if (w._t || !w.closest('.bubble,.msg,#feed')) return; const x = document.createElement('button'); x.type = 'button'; x.className = 'wx'; x.textContent = '✕'; x.setAttribute('aria-label', 'סגור'); x.onclick = () => w.remove(); w.prepend(x);
+    w._t = setTimeout(() => { w.classList.add('fade'); setTimeout(() => w.remove(), 500); }, w.querySelector('a,button:not(.wx)') ? 30000 : 9000); });
+}))).observe(document.body, { childList: true, subtree: true });
+$('voiceSw').onclick = () => { const on = !$('voiceSw').classList.contains('on'); $('voiceSw').classList.toggle('on', on); $('voiceSw').setAttribute('aria-pressed', on); $('voiceSw').textContent = on ? '🎙 קריינות' : '🔇 בלי קריינות'; localStorage.setItem('mv_voice', on ? '1' : '0'); };
+if (localStorage.getItem('mv_voice') === '0') $('voiceSw').onclick();
+$('cap').value = localStorage.getItem('mv_cap') || 'bottom'; $('cap').onchange = () => localStorage.setItem('mv_cap', $('cap').value);
 $('msg').addEventListener('input', () => { $('msg').style.height = 'auto'; $('msg').style.height = Math.min(140, $('msg').scrollHeight) + 'px'; });
 $('mic').onclick = () => call('voice', /[a-z]/i.test($('msg').value) ? 'en' : 'he').then(t => { $('msg').value = ($('msg').value ? $('msg').value + ' ' : '') + t; }).catch(e => toast(e.message));
 $('newv').onclick = e => { e.preventDefault(); last = null; $('ctx').hidden = true; };
@@ -573,7 +644,7 @@ $('manCopy').onclick = () => { const q = $('manReq').value.trim(); if (!q) retur
 $('openApps').innerHTML = [['ChatGPT', 'https://chatgpt.com/'], ['Claude', 'https://claude.ai/'], ['Gemini', 'https://gemini.google.com/'], ['Grok', 'https://grok.com/'], ['Perplexity', 'https://www.perplexity.ai/'], ['DeepSeek', 'https://chat.deepseek.com/']].map(([n, u]) => `<button class="btn sec" data-open="${u}">${n}</button>`).join('');
 $('openApps').querySelectorAll('[data-open]').forEach(b => b.onclick = () => N ? N.openSite(b.dataset.open) : window.open(b.dataset.open));
 $('manPaste').onclick = () => { const t = N && N.paste ? N.paste() : ''; if (t) $('manJson').value = t; else toast('הלוח ריק'); };
-$('manGo').onclick = () => { const q = $('manReq').value.trim(); let board; try { board = { ...cleanBoard(extractJson($('manJson').value)), source: 'manual' }; } catch (e) { return toast('JSON לא תקין: ' + e.message); }
+$('manGo').onclick = () => { const q = $('manReq').value.trim(); let board; try { board = { ...cleanBoard(extractJson($('manJson').value)), source: 'manual' }; } catch (e) { return toast(e.message); }
   document.querySelector('nav button[data-v=agent]').click(); const r = parseRequest(q || board.title || 'סרטון'); addMsg('me', esc(q || board.title) + '\n📋 סטוריבורד מצ\'אט חיצוני'); const b = addMsg('ai', `<div class="stage">🎞️ ${board.scenes.length} סצנות מהעברה ידנית</div>`); produce(r, board, b); };
 $('server').value = N && N.savedServer ? N.savedServer() : '';
 if (N && N.hasServerToken && N.hasServerToken()) $('serverTok').placeholder = 'אסימון שמור ✓ (השאירו ריק לשימוש בו)';
@@ -633,12 +704,14 @@ const ACT = (() => {   // live activity feed above the prompt bar: only real ste
   function add(icon, name, text) {
     const el = document.createElement('div'); el.className = 'act'; el.dataset.st = 'run';
     el.innerHTML = `<i>${icon}</i><b>${esc(name)}</b><span></span><em></em>`; box.prepend(el); box.hidden = false;
+    const gone = ms => { clearTimeout(el._g); el._g = setTimeout(() => { el.classList.add('fade'); setTimeout(() => { el.remove(); box.hidden = !box.children.length; }, 400); }, ms); };
+    el.onclick = () => { if (el.dataset.st !== 'run') gone(0); };   // tap a finished / failed row to dismiss it
     [...box.children].slice(4).forEach(x => x.remove());
     const h = {
       set(pct, t) { if (t) el.querySelector('span').textContent = t; el.querySelector('em').textContent = pct == null ? '' : Math.round(pct * 100) + '%'; return h; },
-      ok(t) { el.dataset.st = 'ok'; h.set(null, t); el.querySelector('em').textContent = '✓'; setTimeout(() => { el.remove(); box.hidden = !box.children.length; }, 9000); return h; },
-      fail(t) { el.dataset.st = 'bad'; h.set(null, t); el.querySelector('em').textContent = '!'; return h; },
-      wait(t) { el.dataset.st = 'wait'; h.set(null, t); el.querySelector('em').textContent = '✋'; return h; },
+      ok(t) { el.dataset.st = 'ok'; h.set(null, t); el.querySelector('em').textContent = '✓'; gone(7000); return h; },
+      fail(t) { el.dataset.st = 'bad'; h.set(null, t); el.querySelector('em').textContent = '!'; gone(12000); return h; },
+      wait(t) { el.dataset.st = 'wait'; h.set(null, t); el.querySelector('em').textContent = '✋'; gone(20000); return h; },
     };
     return h.set(null, text);
   }

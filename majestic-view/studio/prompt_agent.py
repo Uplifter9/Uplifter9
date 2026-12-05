@@ -197,7 +197,8 @@ def parse(text, overrides=None):
          'max_generations': int(o.get('max_generations', 12 if mode == 'hybrid' else 60)), 'script': script, 'images': o.get('images', []),
          'fps': int(o.get('fps', 30 if quality <= 1080 else 24)),
          'watermark': o.get('watermark') is True or bool(tm_find(text, ['סימן מים', 'וואטרמרק', 'watermark'])) and not re.search(r'(בלי|ללא|without|no)\s+(סימן מים|וואטרמרק|watermark)', text, re.I), 'authorized': o.get('authorized') is True, 'use_llm': o.get('use_llm', True),
-         'agent_mode': agent_mode, 'mode_auto': mode_auto, 'budget': (float(o['budget']) if isinstance(o.get('budget'), (int, float)) and o['budget'] > 0 else None), 'platform': str(o.get('platform') or '')[:30]}
+         'agent_mode': agent_mode, 'mode_auto': mode_auto, 'budget': (float(o['budget']) if isinstance(o.get('budget'), (int, float)) and o['budget'] > 0 else None), 'platform': str(o.get('platform') or '')[:30],
+         'caption_position': (o.get('caption_position') if o.get('caption_position') in ('top', 'middle', 'bottom', 'off') else ('top' if re.search(r'כתוביות\s*למעלה|captions?\s*(at\s*)?top', full, re.I) else 'middle' if re.search(r'כתוביות\s*באמצע', full) else 'off' if re.search(r'בלי\s*כתוביות|no\s*captions', full, re.I) else 'bottom'))}
     notes.append('קריינות: ' + {'none': 'ללא', 'auto': 'אוטומטי לפי סוג הסרטון', 'local': 'קול מקומי (eSpeak)', 'edge': 'קול טבעי חינמי' + (' (גבר)' if gender == 'male' else ''),
                                 'elevenlabs': 'ElevenLabs', 'cartesia': 'Cartesia'}[voice])
     shown = mood or pick_mood(text, fmt)
@@ -376,7 +377,7 @@ def build(s, config=None, use_llm=False, log=None, board_override=None):
         voice = 'none'; warnings.append('הקריינות כובתה: אין תוכן לקריינות (רק שלד כותרות). הדביקו תסריט או חברו מודל AI, ואז "תוסיף קריינות".')
     mood = s['mood'] if s.get('mood') else (mood_llm if mood_llm in MOODS else pick_mood(s['request'], s['format']))
     project = {'title': title, 'brand': 'MAJESTIC VIEW', 'language': s['language'], 'ratio': s['ratio'], 'resolution': s['resolution'], 'fps': s['fps'], 'theme': s['theme'],
-               'voice': {'provider': voice, 'language': s['language'], 'route': 'api', 'gender': s.get('voice_gender', 'female')}, 'captions': voice != 'none', 'procedural_music': False, 'watermark': bool(s.get('watermark')),
+               'voice': {'provider': voice, 'language': s['language'], 'route': 'api', 'gender': s.get('voice_gender', 'female')}, 'captions': voice != 'none' and s.get('caption_position') != 'off', 'caption_position': s.get('caption_position', 'bottom'), 'procedural_music': False, 'watermark': bool(s.get('watermark')),
                'audio': {'music': s['music'], 'sfx': s['sfx'], 'mood': mood, 'music_file': s.get('music_file')}, 'scenes': scenes,
                'meta': {'format': s['format'], 'mode': s['mode'], 'agent': 'prompt_agent_v7', 'script_source': source, 'request': s['request'][:4000], 'text_source': wiki_src}}
     routes_info = None

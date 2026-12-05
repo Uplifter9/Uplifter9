@@ -102,7 +102,8 @@ def render(project_path,out,allow_paid=False,refresh_media=False):
         import subprocess
         fdir=out/'fonts'; fdir.mkdir(exist_ok=True)
         for fnt in (Path(__file__).with_name('fonts')).glob('*.ttf'): shutil.copyfile(fnt,fdir/fnt.name)
-        filt=f"subtitles=captions.srt:fontsdir=fonts:force_style='FontName=Rubik,Bold=1,FontSize=19,PrimaryColour=&H00FFFFFF,OutlineColour=&H00131820,BorderStyle=1,Outline=2,Shadow=0,Alignment=2,MarginV=22,Encoding=-1'"
+        align,margin={'top':(8,26),'middle':(5,0),'bottom':(2,22)}.get(p.get('caption_position','bottom'),(2,22))
+        filt=f"subtitles=captions.srt:fontsdir=fonts:force_style='FontName=Rubik,Bold=1,FontSize=19,PrimaryColour=&H00FFFFFF,OutlineColour=&H00131820,BorderStyle=1,Outline=2,Shadow=0,Alignment={align},MarginV={margin},Encoding=-1'"
         r=subprocess.run(['ffmpeg','-hide_banner','-loglevel','error','-y','-i','master.mp4','-vf',filt,'-c:v','libx264','-preset','fast','-crf','19','-threads','2','-c:a','copy','-movflags','+faststart','final.mp4'],cwd=out,capture_output=True)
         if r.returncode: raise RuntimeError(r.stderr.decode(errors='replace')[-2000:])
     else: shutil.copyfile(raw,final)

@@ -23,10 +23,12 @@
       <button type="button" class="chip16" id="durChip" title="משך הסרטון — גללו את הגלגלת">⏱ <b id="durTxt">לפי הבקשה</b></button>
       <button type="button" class="chip16" id="fmtChip" title="לאן הסרטון — רזולוציה ויחס">📐 <b id="fmtTxt">לפי הבקשה</b></button>
       <label class="chip16 budget16" id="budWrap" title="כמה קרדיטים מותר להפקה הזאת לבזבז (סה״כ). ריק = בלי תקרה">💳 <input id="budget16" inputmode="decimal" placeholder="תקציב"></label>
+      <select class="chip16" id="cap16" title="איפה יופיעו הכתוביות"><option value="bottom">💬 כתוביות למטה</option><option value="middle">💬 באמצע</option><option value="top">💬 למעלה</option><option value="off">💬 בלי כתוביות</option></select>
       <span class="lights16" id="lights16" title="קרדיטים בשירותים"></span>`);
     row.insertAdjacentHTML('afterend', `<div class="pop16" id="durPop" hidden><div class="wheel16">${col('h', 5, 'שעות')}${col('m', 60, 'דקות')}${col('s', 60, 'שניות')}</div>
         <div class="row"><input id="durType" placeholder="או כתבו: 40 שניות / 2 דקות" style="flex:1"><button type="button" class="btn" id="durOk">אישור</button><button type="button" class="btn sec" id="durClr">לפי הבקשה</button></div></div>
       <div class="pop16" id="fmtPop" hidden><div class="fmts16">${FORMATS.map(f => `<button type="button" data-id="${f.id}">${f.icon} ${esc(f.label)}${f.ratio ? ` <small dir="ltr">${f.ratio}</small>` : ''}</button>`).join('')}</div></div>`);
+    $('cap16').value = localStorage.getItem('mv_cap') || 'bottom';
     $('agentSw').onclick = () => setAgent(M.agent === 'auto' ? 'custom' : 'auto');
     $('agentSw').onkeydown = e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); $('agentSw').click(); } };
     $('durChip').onclick = () => { $('fmtPop').hidden = true; $('durPop').hidden = !$('durPop').hidden; if (!$('durPop').hidden) setWheel(M.seconds || 30); };
@@ -52,6 +54,7 @@
     $('msg').placeholder = v === 'auto' ? 'מה ליצור? הסוכן יבחר לבד כלים, שירותים ותקציב (אפשר גם לציין כלים)' : 'מה ליצור ובאילו כלים? למשל: "סרטון משולב עם Kling ו-Veo, מוזיקה מ-Suno"';
   }
   M.overrides = o => {
+    const cp = document.getElementById('cap16'); if (cp) { localStorage.setItem('mv_cap', cp.value); o.caption_position = cp.value; }
     o.agent_mode = M.agent;
     if (M.seconds) o.seconds = M.seconds;
     if (M.ratio) { o.ratio = M.ratio; o.platform = M.platform; }
@@ -140,3 +143,10 @@
 
   document.addEventListener('DOMContentLoaded', () => setTimeout(() => { bar(); connBlocks(); setInterval(() => !document.hidden && lights(), 30000); }, 0));
 })();
+
+// Warnings and errors fade away by themselves (longer when they hold a link or a button); ✕ closes them at once.
+new MutationObserver(ms => ms.forEach(m => m.addedNodes.forEach(n => {
+  const ws = n.nodeType === 1 ? (n.matches('.warn') ? [n] : [...n.querySelectorAll('.warn')]) : [];
+  ws.forEach(w => { if (w._t || !w.closest('.bubble,.msg,#feed')) return; const x = document.createElement('button'); x.type = 'button'; x.className = 'wx'; x.textContent = '✕'; x.setAttribute('aria-label', 'סגור'); x.onclick = () => w.remove(); w.prepend(x);
+    w._t = setTimeout(() => { w.style.transition = 'opacity .4s'; w.style.opacity = '0'; setTimeout(() => w.remove(), 450); }, w.querySelector('a,button:not(.wx)') ? 30000 : 9000); });
+}))).observe(document.body, { childList: true, subtree: true });
