@@ -14,6 +14,8 @@ when a sign-in, CAPTCHA or human check appears (it never tries to bypass them). 
 once — no automatic resubmission. Some services' terms forbid automation; that is shown in the UI.
 """
 import glob, json, os, queue, re, threading, time
+from concurrent.futures import ThreadPoolExecutor
+_POOL = ThreadPoolExecutor(max_workers=4)
 from pathlib import Path
 from . import connections, browser_backends
 
@@ -69,13 +71,27 @@ PRIVATE_HOST = re.compile(r'^(localhost|.*\.local|.*\.internal|127\.\d+\.\d+\.\d
 
 ALLOW_PRIVATE_FOR_TESTS = False   # unit tests serve mock sites from 127.0.0.1; never set in the app
 
+MAX_TABS = max(1, min(8, int(os.getenv('MV_BROWSER_TABS', '4'))))
+
+
+class _Task:
+    """One browser sub-agent: a generator that yields how long it wants to wait, in its own tab."""
+    def __init__(self, gen, box, done, service):
+        self.gen, self.box, self.done, self.service = gen, box, done, service
+        self.wake = 0.0; self.page = None; self.started = time.time()
+
+
 class BrowserAgent:
-    """One worker thread owns Playwright (it is not thread-safe); callers submit jobs and wait."""
+    """One worker thread owns Playwright (it is not thread-safe); callers submit jobs and wait.
+    Several generation sub-agents run side by side: each gets its own tab, and the worker switches
+    between them whenever one is waiting (typing and clicking stay one at a time; the long waits for
+    results overlap). The live view can show one tab or a split grid of all of them."""
     def __init__(self):
         self.q = queue.Queue(); self.thread = None; self.ctx = None; self.pw = None; self.status_msg = ''
         self.live_pages = []; self.live_size = {'width': 430, 'height': 860}; self.frame_lock = threading.Lock()
-        self.agent_page = None; self.agent_service = ''; self.takeover = False; self.chooser = None; self.pending_dl = []; self.downloads = []
+        self.chooser = None; self.pending_dl = []; self.downloads = []
         self.backend = 'local'; self.remote = None; self.browser = None; self.native_live = ''; self.backend_error = ''
+        self.tasks = []; self.waiting = []; self.focus = None; self.took_pages = set(); self.peak_tabs = 0
 
     def _ensure_thread(self):
         if self.thread and self.thread.is_alive(): return
@@ -89,11 +105,72 @@ class BrowserAgent:
 
     def _loop(self):
         while True:
-            try: fn, args, box, done = self.q.get(timeout=0.25)
-            except queue.Empty: self._pump(); continue
-            try: box['result'] = fn(*args)
-            except BaseException as e: box['error'] = e
-            done.set()
+            while self.waiting and len(self.tasks) < MAX_TABS: self._start_task(*self.waiting.pop(0))
+            if self.tasks:
+                nxt = min(t.wake for t in self.tasks); timeout = max(0.0, min(0.05, nxt - time.time()))
+            else: timeout = 0.25
+            try: fn, args, box, done = self.q.get(timeout=timeout)
+            except queue.Empty: fn = None
+            if fn is not None:
+                if fn == self._generate:
+                    if len(self.tasks) < MAX_TABS: self._start_task(args, box, done)
+                    else: self.waiting.append((args, box, done))
+                else:
+                    try: box['result'] = fn(*args)
+                    except BaseException as e: box['error'] = e
+                    done.set()
+            if self.tasks: self._step_tasks()
+            elif fn is None: self._pump()
+
+    def _start_task(self, args, box, done):
+        t = _Task(None, box, done, args[0]); t.gen = self._generate(*args, task=t); self.tasks.append(t)
+        self.peak_tabs = max(self.peak_tabs, len(self.tasks))
+
+    def _step_tasks(self):
+        now = time.time()
+        for t in list(self.tasks):
+            if t.wake > now: continue
+            try: t.wake = time.time() + (next(t.gen) or 0) / 1000
+            except StopIteration as e: t.box['result'] = e.value; self._end_task(t)
+            except BaseException as e: t.box['error'] = e; self._end_task(t)
+        # let Playwright dispatch page events (downloads, popups, closes) while every task is waiting
+        try:
+            pg = next((t.page for t in self.tasks if t.page is not None and not t.page.is_closed()), None)
+            if pg is not None: pg.wait_for_timeout(15)
+        except Exception: pass
+
+    def _end_task(self, t):
+        if t in self.tasks: self.tasks.remove(t)
+        if self.focus is t: self.focus = None
+        t.done.set()
+
+    def _focused(self):
+        if self.focus in self.tasks and self.focus.page is not None: return self.focus
+        return next((t for t in reversed(self.tasks) if t.page is not None and not t.page.is_closed()), None)
+
+    @property
+    def agent_page(self):
+        t = self._focused(); return t.page if t else None
+
+    @agent_page.setter
+    def agent_page(self, v): pass
+
+    @property
+    def agent_service(self):
+        t = self._focused(); return t.service if t else ''
+
+    @agent_service.setter
+    def agent_service(self, v): pass
+
+    @property
+    def takeover(self):
+        p = self._live(); return p is not None and p in self.took_pages
+
+    @takeover.setter
+    def takeover(self, v):
+        p = self._live()
+        if p is None: return
+        (self.took_pages.add if v else self.took_pages.discard)(p)
 
     def call(self, fn, *args, timeout=1800):
         self._ensure_thread(); box = {}; done = threading.Event(); self.q.put((fn, args, box, done))
@@ -225,7 +302,8 @@ class BrowserAgent:
     def _live(self):
         self._pump()
         self.live_pages = [p for p in self.live_pages if not p.is_closed()]
-        if self.agent_page is not None and not self.agent_page.is_closed(): return self.agent_page   # watch the agent work
+        t = self._focused()
+        if t is not None and not t.page.is_closed(): return t.page   # watch the agent work
         return self.live_pages[-1] if self.live_pages else None
 
     def _watch(self, page):
@@ -249,7 +327,7 @@ class BrowserAgent:
 
     def _serve_live(self):
         """While the agent waits on a page, answer the live view (frames, state, user input when the user took control)."""
-        live = (self._live_frame, self._live_state, self._live_input, self._live_take, self._live_accounts, self._live_upload, self._backend_state, self._native_live_url)
+        live = (self._live_frame, self._live_grid, self._live_focus, self._live_state, self._live_input, self._live_take, self._live_accounts, self._live_upload, self._backend_state, self._native_live_url)
         later = []
         while True:
             try: job = self.q.get_nowait()
@@ -261,6 +339,15 @@ class BrowserAgent:
             done.set()
         for job in later: self.q.put(job)
 
+    def _gwait(self, page, ms):
+        """Inside a sub-agent: give the worker back while this tab waits."""
+        end = time.time() + ms / 1000
+        while True:
+            if page in self.took_pages: raise NeedUser('לקחתם שליטה בלשונית הזאת — הסוכן שלה עצר כאן. המשיכו ידנית, או בקשו ממנו שוב.')
+            left = end - time.time()
+            if left <= 0: return
+            yield min(250, left * 1000)
+
     def _wait(self, page, ms):
         end = time.time() + ms / 1000
         while True:
@@ -271,6 +358,27 @@ class BrowserAgent:
 
     def _live_take(self, on):
         self.takeover = bool(on); return self._live_state()
+
+    def _live_focus(self, i):
+        tabs = [t for t in self.tasks if t.page is not None]
+        self.focus = tabs[int(i)] if 0 <= int(i) < len(tabs) else None
+        return self._live_state()
+
+    def _live_grid(self, quality):
+        """Split view: every sub-agent's tab side by side in one picture."""
+        tabs = [t for t in self.tasks if t.page is not None and not t.page.is_closed()]
+        if len(tabs) < 2: return self._live_frame(quality)
+        from PIL import Image, ImageDraw
+        import io
+        n = len(tabs); cols = 2 if n <= 4 else 3; rows = (n + cols - 1) // cols; tw, th = 360, 640
+        grid = Image.new('RGB', (cols * tw + (cols - 1) * 6, rows * th + (rows - 1) * 6), (12, 13, 26))
+        for k, t in enumerate(tabs):
+            try: shot = Image.open(io.BytesIO(t.page.screenshot(type='jpeg', quality=50, timeout=6000))).convert('RGB')
+            except Exception: shot = Image.new('RGB', (tw, th), (30, 30, 50))
+            shot.thumbnail((tw, th)); x, y = (k % cols) * (tw + 6), (k // cols) * (th + 6)
+            grid.paste(shot, (x + (tw - shot.width) // 2, y + (th - shot.height) // 2))
+            d = ImageDraw.Draw(grid); d.rectangle([x, y, x + tw - 1, y + 26], fill=(139, 92, 246) if t is self.focus else (40, 40, 70)); d.text((x + 8, y + 7), f'{k + 1} · {t.service}', fill=(255, 255, 255))
+        buf = io.BytesIO(); grid.save(buf, 'JPEG', quality=int(quality)); return buf.getvalue()
 
     def _live_accounts(self):
         from . import provider_registry
@@ -307,7 +415,9 @@ class BrowserAgent:
         self._save_downloads(); vp = page.viewport_size or self.live_size; agent = page is self.agent_page
         return {'open': True, 'url': page.url, 'title': title[:200], 'width': vp['width'], 'height': vp['height'], 'popup': len(self.live_pages) > 1 and not agent,
                 'agent': agent, 'agent_service': self.agent_service if agent else '', 'takeover': self.takeover, 'chooser': bool(self.chooser),
-                'downloads': [d for d in self.downloads if d.get('name')][-5:], 'backend': self.backend}
+                'downloads': [d for d in self.downloads if d.get('name')][-5:], 'backend': self.backend,
+                'tabs': [{'i': k, 'service': t.service, 'url': (t.page.url if not t.page.is_closed() else ''), 'focused': t.page is page, 'took': t.page in self.took_pages}
+                         for k, t in enumerate([t for t in self.tasks if t.page is not None])], 'queued': len(self.waiting), 'max_tabs': MAX_TABS}
 
     def _live_frame(self, quality):
         page = self._live()
@@ -361,26 +471,32 @@ class BrowserAgent:
         connections.set_service(service, browser_connected=connected, browser_checked=time.time(), browser_cookies=len(cookies))
         return {'connected': connected, 'cookies': len(cookies), 'logged_out_button': logged_out}
 
-    def _generate(self, service, prompt, out_path, kind, max_wait, use_llm):
+    def _generate(self, service, prompt, out_path, kind, max_wait, use_llm, task=None):
+        """A generator (one sub-agent in its own tab). Yields wait times; returns the saved result."""
         s = connections.SERVICES[service]; ctx = self._context(); page = self._new_page(ctx); log = []
-        self._route_guard(page); self._watch(page); self.agent_page = page; self.agent_service = service; self.takeover = False
+        self._route_guard(page); self._watch(page)
+        if task is not None: task.page = page
+        self.took_pages.discard(page)
         try:
-            page.goto(s.get('create') or s['site'], wait_until='domcontentloaded', timeout=60000); self._wait(page, 2500)
+            page.goto(s.get('create') or s['site'], wait_until='domcontentloaded', timeout=60000); yield from self._gwait(page, 2500)
             before = {m['src'] for m in page.evaluate(SNAPSHOT_JS)['media']}
             try:
-                self._recipe(page, prompt, log)
+                yield from self._recipe(page, prompt, log)
             except NeedUser: raise
             except Exception as e:
                 log.append(f'recipe: {str(e)[:120]}')
                 from . import llm
                 if not (use_llm and llm.available()): raise RuntimeError('המתכון הכללי לא הצליח באתר הזה, ואין מודל AI מחובר שיוביל את הדפדפן. ' + '; '.join(log[-3:]))
-                return self._llm_loop(page, prompt, before, out_path, kind, max_wait, log, service)
+                return (yield from self._llm_loop(page, prompt, before, out_path, kind, max_wait, log, service))
             # the prompt was submitted once: only wait for the result, never resubmit
-            return self._await_media(page, before, out_path, kind, max_wait, log)
+            return (yield from self._await_media(page, before, out_path, kind, max_wait, log))
         finally:
-            took = self.takeover; self.agent_page = None; self.agent_service = ''; self.takeover = False
+            took = page in self.took_pages
+            if task is not None: task.page = None
             if took:   # the user is driving: hand the page to the live view instead of closing it
-                page.set_viewport_size(self.live_size); self.live_pages.append(page)
+                self.took_pages.discard(page)
+                try: page.set_viewport_size(self.live_size); self.live_pages.append(page)
+                except Exception: pass
             else:
                 try: page.close()
                 except Exception: pass
@@ -398,16 +514,17 @@ class BrowserAgent:
         if not boxes: raise RuntimeError('לא נמצאה תיבת פרומפט')
         box = max(boxes, key=lambda it: (it['tag'] == 'textarea', 'prompt' in (it['label'] + it['text']).lower() or 'describe' in it['label'].lower() or 'תאר' in it['label']))
         el = page.evaluate_handle(f'() => window.__mv[{box["i"]}]').as_element(); el.click(); el.fill(prompt) if box['tag'] != 'div' else page.keyboard.type(prompt, delay=5)
-        log.append(f'filled #{box["i"]}'); self._wait(page, 600)
+        log.append(f'filled #{box["i"]}'); yield from self._gwait(page, 600)
         snap = page.evaluate(SNAPSHOT_JS)
         buttons = [it for it in snap['items'] if it['tag'] in ('button', 'div', 'a') and not it['disabled'] and CREATE_WORDS.search((it['text'] or it['label']).strip()) and not FORBIDDEN.search(it['text'] + it['label'])]
         if not buttons: raise NotSubmitted('לא נמצא כפתור יצירה ודאי')   # nothing submitted yet -> safe to hand over
         page.evaluate(f'() => window.__mv[{buttons[0]["i"]}].click()'); log.append(f'clicked "{buttons[0]["text"] or buttons[0]["label"]}"')
+        return True
 
     def _await_media(self, page, before, out_path, kind, max_wait, log):
         deadline = time.time() + max_wait; tags = {'video': ('video',), 'music': ('audio', 'video'), 'image': ('img',)}.get(kind, ('video', 'audio', 'img'))
         while time.time() < deadline:
-            self._wait(page, 3000)
+            yield from self._gwait(page, 3000)
             snap = page.evaluate(SNAPSHOT_JS)
             if HUMAN_CHECK.search(snap['text']): raise NeedUser('האתר מבקש אימות אנושי. השלימו אותו בחלון הדפדפן ונסו שוב.')
             new = [m for m in snap['media'] if m['src'] not in before and m['tag'] in tags and not m['src'].startswith('data:')]
@@ -440,7 +557,10 @@ class BrowserAgent:
         for step in range(steps):
             snap = self._guard(page)
             new = [m for m in snap['media'] if m['src'] not in before and not m['src'].startswith('data:')]
-            act = llm.complete_json(system, json.dumps({'prompt': prompt, 'already_submitted': submitted, 'page': snap, 'new_media': new}, ensure_ascii=False)[:60000], schema, max_tokens=4000)
+            # the AI call runs off the browser thread, so the other tabs keep working meanwhile
+            fut = _POOL.submit(llm.complete_json, system, json.dumps({'prompt': prompt, 'already_submitted': submitted, 'page': snap, 'new_media': new}, ensure_ascii=False)[:60000], schema, max_tokens=4000)
+            while not fut.done(): yield from self._gwait(page, 200)
+            act = fut.result()
             a = act.get('action'); i = int(act.get('index', -1)); log.append(f'llm:{a}:{i}')
             if a == 'need_user': raise NeedUser('הסוכן צריך אותך בחלון הדפדפן: ' + str(act.get('reason', ''))[:200])
             if a == 'fail': raise RuntimeError('הסוכן לא הצליח: ' + str(act.get('reason', ''))[:200])
@@ -451,7 +571,7 @@ class BrowserAgent:
                 continue
             if a == 'wait':
                 if time.time() > deadline: raise TimeoutError('לא התקבלה תוצאה בזמן');
-                self._wait(page, 5000); continue
+                yield from self._gwait(page, 5000); continue
             if not (0 <= i < len(snap['items'])): continue
             it = snap['items'][i]
             if FORBIDDEN.search(it['text'] + ' ' + it['label']): log.append('blocked forbidden click'); continue
@@ -462,11 +582,11 @@ class BrowserAgent:
                 if submitted and text.strip() == prompt.strip(): log.append('skip duplicate fill'); continue
                 el.click(); (el.fill(text) if it['tag'] in ('input', 'textarea') else page.keyboard.type(text, delay=5))
             elif a == 'click':
-                if submitted and CREATE_WORDS.search(it['text'] or it['label'] or ''): log.append('skip duplicate submit'); self._wait(page, 4000); continue
+                if submitted and CREATE_WORDS.search(it['text'] or it['label'] or ''): log.append('skip duplicate submit'); yield from self._gwait(page, 4000); continue
                 el.click(); submitted = submitted or bool(CREATE_WORDS.search(it['text'] or it['label'] or ''))
             elif a == 'press_enter':
                 el.press('Enter'); submitted = True
-            self._wait(page, 1500)
+            yield from self._gwait(page, 1500)
         raise RuntimeError('הסוכן הגיע למספר הצעדים המרבי בלי תוצאה')
 
     def _close(self):
@@ -491,6 +611,10 @@ class BrowserAgent:
         if not self.ctx: return None
         with self.frame_lock: return self.call(self._live_frame, quality, timeout=20)
     def live_take(self, on): return self.call(self._live_take, on, timeout=20)
+    def live_focus(self, i): return self.call(self._live_focus, i, timeout=20)
+    def live_grid(self, quality=55):
+        if not self.ctx: return None
+        with self.frame_lock: return self.call(self._live_grid, quality, timeout=30)
     def live_accounts(self): return self.call(self._live_accounts, timeout=60)
     def live_upload(self, name, data):
         if len(data) > 50_000_000: raise ValueError('קובץ גדול מ-50MB')

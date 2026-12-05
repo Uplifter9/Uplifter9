@@ -43,7 +43,7 @@ class Registry(unittest.TestCase):
 class BrowserCode(unittest.TestCase):
     def test_network_guard_not_shadowed(self):
         src = (ROOT / 'studio/browser_agent.py').read_text(encoding='utf-8')
-        names = re.findall(r'\n    def (\w+)\(', src)
+        names = [n for n in re.findall(r'\n    def (\w+)\(', re.sub(r'@\w+\.setter\n    def \w+\(', '', src)) if n != '__init__']   # one per class; a property setter shares its getter's name
         self.assertEqual(len(names), len(set(names)), 'duplicate method names silently replace each other')
         self.assertIn('self._route_guard(page)', src)
 
@@ -51,7 +51,7 @@ class BrowserCode(unittest.TestCase):
         src = (ROOT / 'studio/browser_agent.py').read_text(encoding='utf-8')
         body = src[src.index('    def _generate('):src.index('    def _close(')]
         self.assertNotIn('page.wait_for_timeout(', body.replace('page.wait_for_timeout(min(250', ''))
-        self.assertIn('self.agent_page = page', src); self.assertIn("raise NeedUser('לקחתם שליטה", src)
+        self.assertIn('task.page = page', src); self.assertIn("raise NeedUser('לקחתם שליטה", src)   # v16: each sub-agent has its own tab
 
 
 class ServerLive(unittest.TestCase):

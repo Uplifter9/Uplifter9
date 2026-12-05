@@ -201,7 +201,7 @@ public class MainActivity extends Activity {
         @JavascriptInterface public void engineCall(String cb, String method, String path, String body) {
             if (!allowed()) return;
             async(cb, () -> {
-                if (path == null || !path.matches("/api/(live/(open|input|state|ticket|control|accounts|upload|task|tasks|backends|backend|native)|engine/health|providers|agent/chat|jobs/[a-f0-9]{32})")) throw new Exception("נתיב לא מורשה");
+                if (path == null || !path.matches("/api/(live/(open|input|state|ticket|control|accounts|upload|task|tasks|backends|backend|native|focus)|engine/health|providers|agent/chat|jobs/[a-f0-9]{32}(/control)?|credits|mcp/(presets|connect|disconnect|tool))")) throw new Exception("נתיב לא מורשה");
                 Uri u = safeServer(store.get("server")); String tok = store.get("server_token");
                 if (u == null || tok == null) throw new Exception("לא חובר מנוע — לשונית עוד ← חיבור מנוע");
                 java.net.HttpURLConnection c = (java.net.HttpURLConnection) new java.net.URL(u.buildUpon().path(path).build().toString()).openConnection();

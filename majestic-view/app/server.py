@@ -349,15 +349,16 @@ input,button{{box-sizing:border-box;width:100%;padding:14px;margin:8px 0;font:in
         self.send_bytes(html.encode(),'text/html; charset=utf-8',403 if error else 200)
     def live_stream(self,mjpeg,q):
         import time as _t
-        quality=max(30,min(85,int(q.get('q',['62'])[0] or 62)))
+        quality=max(30,min(85,int(q.get('q',['62'])[0] or 62)));grid=q.get('grid',['0'])[0]=='1'
+        frame=(lambda qq:BROWSER.live_grid(qq)) if grid else BROWSER.live_frame
         if not mjpeg:
-            f=BROWSER.live_frame(quality)
+            f=frame(quality)
             return self.send_bytes(f,'image/jpeg') if f else self.j({'error':'הדפדפן החי לא פתוח'},404)
         self.send_response(200);self.send_header('Content-Type','multipart/x-mixed-replace; boundary=mvframe');self.send_header('Cache-Control','no-store');self.send_header('X-Accel-Buffering','no');self.end_headers()
         last=None;end=_t.time()+30*60;idle=0
         try:
             while _t.time()<end:
-                t0=_t.time();f=BROWSER.live_frame(quality)
+                t0=_t.time();f=frame(quality)
                 if f and f!=last:
                     self.wfile.write(b'--mvframe\r\nContent-Type: image/jpeg\r\nContent-Length: '+str(len(f)).encode()+b'\r\n\r\n'+f+b'\r\n');self.wfile.flush();last=f;idle=0
                 else:idle+=1
@@ -370,6 +371,7 @@ input,button{{box-sizing:border-box;width:100%;padding:14px;margin:8px 0;font:in
         b=json.loads(self.rfile.read(length) or b'{}')
         if path=='/api/live/ticket':return self.j({'ticket':live_ticket(),'expires_in':1200})
         if path=='/api/live/state':return self.j(BROWSER.live_state())
+        if path=='/api/live/focus':return self.j(BROWSER.live_focus(int(b.get('i',-1))))
         if path=='/api/live/open':
             url=LIVE_SITES.get(b.get('provider')) or b.get('url')
             if not browser_installed():raise RuntimeError('הדפדפן האוטונומי לא מותקן במנוע: pip install playwright ואז python -m playwright install chromium')
