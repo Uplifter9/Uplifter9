@@ -52,12 +52,14 @@ class Presets(unittest.TestCase):
         P = mcp_hub.PRESETS
         for sid in ('runway', 'elevenlabs', 'cartesia', 'heygen', 'replicate', 'fal', 'ideogram', 'leonardo', 'suno'):
             self.assertTrue(P[sid]['url'].startswith('https://'), sid); self.assertTrue(P[sid]['source'])
-        for sid in ('kling', 'luma', 'sora', 'meta', 'midjourney'):
-            self.assertIsNone(P[sid]['url']); self.assertIn('אין', P[sid]['reason'])
+        for sid in ('sora', 'meta', 'midjourney'):
+            self.assertIsNone(P[sid]['url']); self.assertTrue(P[sid]['reason'])
+        for sid in ('kling', 'luma'):   # v18: no official MCP, so our own server over their official API
+            self.assertTrue(P[sid]['own']); self.assertIn('mcp_servers.majestic_gen', P[sid]['stdio']['args'])
         self.assertEqual(P['minimax']['stdio']['command'], 'uvx')
         rows = {r['id']: r for r in mcp_hub.listing({})}
-        self.assertFalse(rows['runway']['connected']); self.assertTrue(rows['kling']['reason'])
-        with self.assertRaises(ValueError): mcp_hub.spec_for('kling')
+        self.assertFalse(rows['runway']['connected']); self.assertTrue(rows['kling']['own']); self.assertTrue(rows['sora']['reason'])
+        with self.assertRaises(ValueError): mcp_hub.spec_for('sora')
         self.assertEqual(mcp_hub.spec_for('runway')['auth'], 'oauth')
         self.assertEqual(mcp_hub.spec_for('fal', 'key')['url'], 'https://mcp.fal.ai/mcp')
 
