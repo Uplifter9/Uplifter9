@@ -1,5 +1,5 @@
 """Local single-user app. Bind loopback only. Do not expose to internet."""
-import sys, os, json, uuid, threading, subprocess, mimetypes, shutil, re
+import sys, os, json, uuid, threading, subprocess, mimetypes, shutil, re, hashlib
 from pathlib import Path
 from http.server import ThreadingHTTPServer, BaseHTTPRequestHandler
 from urllib.parse import urlsplit, parse_qs
@@ -287,7 +287,7 @@ def web_video_task(jid,p):
     except Exception as e:status(jid,state='error',error=str(e)[:300])
 
 # ---- live browser: short-lived view tickets (so an <img> MJPEG stream / no-cors input can authenticate) ----
-LIVE_TICKETS={}; LIVE_LOCK=threading.Lock()
+LIVE_TICKETS={}; LIVE_LOCK=threading.Lock(); VOICE_LOCK=threading.Lock()
 def live_ticket():
     import time as _t
     t=secrets.token_hex(24)
@@ -549,6 +549,33 @@ input,button{{box-sizing:border-box;width:100%;padding:14px;margin:8px 0;font:in
                 if b.get('authorized') is not True:raise PermissionError('אשרו שהפלטפורמה מתירה הורדה ושיש לכם זכויות שימוש')
                 jid=uuid.uuid4().hex;(WORK/jid).mkdir();jobs[jid]={'id':jid,'title':'ייבוא סרטון · '+info['provider'],'state':'queued','progress':0,'kind':'web_video'};status(jid)
                 threading.Thread(target=web_video_task,args=(jid,{'url':info['url'],'authorized':True,'audio':b.get('audio') is True,'use_session':b.get('use_session') is True}),daemon=True).start();return self.j(jobs[jid],202)
+            if path in ('/api/voice/chatterbox','/api/voice/say'):
+                from studio import chatterbox_tts as cb
+                if length>20000:raise ValueError('בקשה גדולה מדי')
+                b=json.loads(self.rfile.read(length) or b'{}')
+                if path=='/api/voice/say':   # the phone (paired) or the PC asks the built-in voice for one narration
+                    text=str(b.get('text',''))[:3000]
+                    if not text.strip():raise ValueError('אין טקסט')
+                    lang=str(b.get('language','he'))[:2]; out=WORK/'voice-cache';out.mkdir(exist_ok=True)
+                    key=hashlib.sha256(json.dumps([text,lang,cb.cache_key()],ensure_ascii=False).encode()).hexdigest()[:24];f=out/(key+'.wav')
+                    if not f.is_file():
+                        with VOICE_LOCK:cb.synthesize(text,lang,f)
+                    import base64 as _b
+                    return self.j({'ok':True,'engine':'chatterbox','wav':_b.b64encode(f.read_bytes()).decode()})
+                a=b.get('action')
+                if a=='install':
+                    if not self.is_loopback_host():raise PermissionError('התקנה רק מהמחשב שעליו רץ המנוע')
+                    return self.j(cb.install())
+                if a in ('enable','disable'):cb.save_settings(enabled=a=='enable')
+                elif a=='settings':
+                    ex=b.get('exaggeration');cw=b.get('cfg_weight')
+                    cb.save_settings(exaggeration=float(ex) if isinstance(ex,(int,float)) and 0.25<=ex<=1.5 else None,cfg_weight=float(cw) if isinstance(cw,(int,float)) and 0<=cw<=1 else None,use_own_voice=b.get('use_own_voice') if isinstance(b.get('use_own_voice'),bool) else None)
+                elif a=='own_voice':
+                    uid=str(b.get('upload_id',''))
+                    if not re.fullmatch(r'[a-f0-9]{32}',uid):raise ValueError('קובץ לא תקין')
+                    return self.j(cb.set_own_voice(WORK/'uploads'/uid,b.get('consent')))
+                elif a!='status':raise ValueError('פעולה לא מוכרת')
+                return self.j(cb.status())
             if path=='/api/research':
                 from studio import research
                 if length>4096:raise ValueError('בקשה גדולה מדי')

@@ -73,7 +73,7 @@ QUALITY = [(2160, ['4k', '2160']), (1080, ['1080', 'full hd', 'fullhd', 'איכ�
 THEMES = [(k, [v, k]) for k, v in THEMES_HE.items()] + [('candy', ['ורוד', 'צבעוני']), ('mono', ['שחור לבן', 'שחור-לבן']), ('ocean', ['כחול']), ('mint', ['ירוק']), ('sunset', ['כתום', 'חם']), ('gold', ['יוקרתי', 'זהוב'])]
 VOICES = [('none', ['בלי קריינות', 'ללא קריינות', 'בלי קול', 'ללא קול', 'בלי דיבור', 'no voice', 'no narration']),
           ('elevenlabs', ['elevenlabs', 'אלבן לאבס', 'אילבן']), ('cartesia', ['cartesia', 'קרטזיה']),
-          ('local', ['קול רובוטי', 'espeak']),
+          ('local', ['קול רובוטי', 'espeak']), ('chatterbox', ['chatterbox', "צ'אטרבוקס", 'צאטרבוקס', 'קול מובנה', 'קול מקומי ריאליסטי', 'בקול שלי']),
           ('edge', ['קריינות', 'קריין', 'קריינית', 'מדובב', 'עם קול', 'דיבור', 'narration', 'voiceover', 'voice over', 'narrator'])]
 MOOD_TABLE = [(m, [MOODS[m]['name']]) for m in MOODS]
 FORMAT_MOOD_HINT = {}
@@ -201,7 +201,7 @@ def parse(text, overrides=None):
          'research': bool(o.get('research')) or bool(re.search(r'(חפש|תחפש|מהאינטרנט|באינטרנט|מידע עדכני|ברשת|research|search the web)', full, re.I)),
          'caption_position': (o.get('caption_position') if o.get('caption_position') in ('top', 'middle', 'bottom', 'off') else ('top' if re.search(r'כתוביות\s*למעלה|captions?\s*(at\s*)?top', full, re.I) else 'middle' if re.search(r'כתוביות\s*באמצע', full) else 'off' if re.search(r'בלי\s*כתוביות|no\s*captions', full, re.I) else 'bottom'))}
     notes.append('קריינות: ' + {'none': 'ללא', 'auto': 'אוטומטי לפי סוג הסרטון', 'local': 'קול מקומי (eSpeak)', 'edge': 'קול טבעי חינמי' + (' (גבר)' if gender == 'male' else ''),
-                                'elevenlabs': 'ElevenLabs', 'cartesia': 'Cartesia'}[voice])
+                                'elevenlabs': 'ElevenLabs', 'cartesia': 'Cartesia', 'chatterbox': 'קול מובנה ריאליסטי (Chatterbox, בלי אינטרנט)'}[voice])
     shown = mood or pick_mood(text, fmt)
     notes.append('סאונד: ' + (f"מוזיקה {MOODS.get(shown, {}).get('name', shown)}" if music else 'בלי מוזיקה') + (' + אפקטים' if sfx else ''))
     notes.append(f"איכות: {quality}p, ערכת צבע: {THEMES_HE.get(theme, theme)}")

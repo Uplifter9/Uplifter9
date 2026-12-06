@@ -47,7 +47,15 @@ def synthesize(scene,project,base,work,allow_paid=False):
     if scene.get('voice_file'):
         source=resolve(base,scene['voice_file']); provider='file'
     elif not text or provider=='none': return None,[], 'none',0
-    elif provider=='edge':
+    if provider in ('edge','chatterbox'):   # the built-in realistic voice first when it is installed (offline), else the free online voice
+        from . import chatterbox_tts
+        if provider=='chatterbox' or chatterbox_tts.enabled():
+            try:
+                source=chatterbox_tts.synthesize(text,v.get('language',project.get('language','he')),work/'raw.wav'); provider='chatterbox'
+            except Exception as e:
+                if v.get('provider')=='chatterbox' and not chatterbox_tts.installed(): raise
+                provider='edge'
+    if provider=='edge':
         source=work/'raw.mp3'
         try:
             words=edge_tts_words(text,v,project,source); timing='provider' if words else 'none'
@@ -78,7 +86,7 @@ def synthesize(scene,project,base,work,allow_paid=False):
         lang=v.get('language',project.get('language'))
         if lang: body['language']=lang
         r=requests.post('https://api.cartesia.ai/tts/bytes',headers={'Authorization':f'Bearer {key}','Cartesia-Version':v.get('api_version','2025-04-16')},json=body,timeout=120); r.raise_for_status(); source.write_bytes(r.content)
-    elif provider!='edge': raise ValueError(f'Unsupported voice provider: {provider}')
+    elif provider not in ('edge','chatterbox','file'): raise ValueError(f'Unsupported voice provider: {provider}')
     ff('-i',source,'-vn','-ac','2','-ar','48000','-c:a','pcm_s16le',target); d=duration(target)
     if scene.get('word_timestamps'):
         import json

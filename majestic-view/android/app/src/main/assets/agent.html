@@ -464,12 +464,16 @@ async function produce(r, board, bubble) {
     const nat = native(); let voiceOn = r.voice && !(window.MV17 && MV17.voiceBuf) && nat && JSON.parse(nat.status() || '{}').tts;
     for (let k = 0; r.voice && nat && !voiceOn && !(window.MV17 && MV17.voiceBuf) && k < 10; k++) { await new Promise(res => setTimeout(res, 300)); voiceOn = JSON.parse(nat.status() || '{}').tts; }   // the speech engine may still be starting
     const per = Math.max(2, r.secs / board.scenes.length); const scenes = board.scenes.map(s => ({ ...s, d: per }));
+    // the engine's built-in realistic voice (Chatterbox) when an engine is connected and it is installed there; else the phone's speech engine
+    let eng = null;
+    if (r.voice && !(window.MV17 && MV17.voiceBuf) && LIVE.hasEngine()) { try { const st = JSON.parse(await call('engineCall', 'POST', '/api/voice/chatterbox', JSON.stringify({ action: 'status' }))); if (st.enabled) { eng = st; voiceOn = true; } } catch (e) { } }
+    const say = async (t) => { if (eng) { try { return JSON.parse(await call('engineCall', 'POST', '/api/voice/say', JSON.stringify({ text: t, language: r.lang }))).wav; } catch (e) { if (!(nat && JSON.parse(nat.status() || '{}').tts)) throw e; } } return call('tts', t, r.lang, 1.0); };
     if (r.voice && !voiceOn && !(window.MV17 && MV17.voiceBuf)) bubble.insertAdjacentHTML('beforeend', '<div class="warn">קריינות לא זמינה (אין מנוע הקראה במכשיר או בדפדפן הזה) — הסרטון יופק עם מוזיקה וכתובית.</div>');
-    let ttsErr = null; const vAct = voiceOn ? ACT.add('🎙️', 'קריינות', 'מקריא במנוע הדיבור של המכשיר') : null;
+    let ttsErr = null; const vAct = voiceOn ? ACT.add('🎙️', 'קריינות', eng ? 'מקריא בקול המובנה של המנוע (Chatterbox)' : 'מקריא במנוע הדיבור של המכשיר') : null;
     if (voiceOn) for (let i = 0; i < scenes.length; i++) {
       set(i / scenes.length * .3, `מכין קריינות ${i + 1}/${scenes.length}`); vAct.set(i / scenes.length, `סצנה ${i + 1}/${scenes.length}`);
       if (!scenes[i].narration) continue;
-      try { const buf = await ac.decodeAudioData(b64ToBuf(await call('tts', scenes[i].narration, r.lang, 1.0))); scenes[i].audio = buf; scenes[i].speak = buf.duration + .25; scenes[i].d = Math.max(scenes[i].d, buf.duration + .5); } catch (e) { ttsErr = ttsErr || e.message; }
+      try { const buf = await ac.decodeAudioData(b64ToBuf(await say(scenes[i].narration))); scenes[i].audio = buf; scenes[i].speak = buf.duration + .25; scenes[i].d = Math.max(scenes[i].d, buf.duration + .5); } catch (e) { ttsErr = ttsErr || e.message; }
     }
     if (vAct) { const n = scenes.filter(x => x.audio).length; if (n) vAct.ok(`הקריינות מוכנה (${n} סצנות)`); else vAct.fail(ttsErr || 'הקריינות נכשלה'); }
     if (ttsErr) bubble.insertAdjacentHTML('beforeend', `<div class="warn">🎙 ${esc(ttsErr)}</div>`);

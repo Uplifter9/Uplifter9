@@ -66,7 +66,7 @@ def render(project_path,out,allow_paid=False,refresh_media=False):
         if old.get('fingerprint')==fingerprint and seg.exists() and old.get('sha256')==digest(seg) and not refresh_media:
             result=old; print(f'{sid}: cache hit',flush=True)
         else:
-            voice_key=hashlib.sha256(json.dumps([VERSION,p.get('language'),p.get('voice'),s.get('voice'),s.get('narration'),s.get('voice_file'),s.get('word_timestamps'),[digest(resolve(base,s[k])) for k in ['voice_file','word_timestamps'] if s.get(k)],os.getenv('ELEVENLABS_VOICE_ID'),os.getenv('CARTESIA_VOICE_ID')],sort_keys=True,ensure_ascii=False).encode()).hexdigest()
+            voice_key=hashlib.sha256(json.dumps([VERSION,p.get('language'),p.get('voice'),s.get('voice'),s.get('narration'),s.get('voice_file'),s.get('word_timestamps'),[digest(resolve(base,s[k])) for k in ['voice_file','word_timestamps'] if s.get(k)],os.getenv('ELEVENLABS_VOICE_ID'),os.getenv('CARTESIA_VOICE_ID'),__import__('studio.chatterbox_tts',fromlist=['cache_key']).cache_key()],sort_keys=True,ensure_ascii=False).encode()).hexdigest()
             voice_meta=work/'voice.json'; old_voice=json.loads(voice_meta.read_text()) if voice_meta.exists() else {}
             if old_voice.get('key')==voice_key and (not old_voice.get('has_voice') or (work/'voice.wav').exists()):
                 voice=(work/'voice.wav') if old_voice['has_voice'] else None; words=old_voice['words']; timing=old_voice['timing']; voice_d=old_voice['duration']

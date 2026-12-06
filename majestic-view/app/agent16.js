@@ -81,6 +81,25 @@
     $('cOk').onclick = e => { e.preventDefault(); api('/api/credits', { provider: c.provider, balance: n('cB'), full: n('cF'), cost_per_clip: n('cC'), unit: $('cU').value.trim() }).then(() => { d.close(); lights(); toast('נשמר'); }).catch(er => toast(er.message)); };
   }
 
+  /* ---------- built-in Hebrew voice (Chatterbox Multilingual) ---------- */
+  async function cbBox() {
+    const box = $('cb16'); if (!box) return; let st; try { st = await api('/api/voice/chatterbox', { action: 'status' }); } catch (e) { box.innerHTML = `<div class="warn">${esc(e.message)}</div>`; return; }
+    const ins = st.install || {};
+    box.innerHTML = `<p class="note">מודל קוד פתוח (Resemble AI, רישיון MIT) שתומך בעברית. כשהוא מותקן, הקריינות של כל הסרטונים נעשית בו. בלי כרטיס גרפי הוא איטי יותר, אבל עובד. ההתקנה כבדה (PyTorch, כמה GB) והמודל יורד פעם אחת (~2GB). בטלפון שמחובר למנוע הקריינות נעשית בקול הזה.</p>
+      <div class="row"><span class="${st.installed ? 'ok16' : 'no16'}">${st.installed ? `✓ מותקן${st.device ? ' · ' + (st.device === 'cpu' ? 'מעבד (CPU)' : st.device.toUpperCase()) : ''}` : ins.state === 'running' ? '⏳ מתקין… (עשוי לקחת 10–30 דקות)' : 'לא מותקן'}</span>
+        ${!st.installed && ins.state !== 'running' ? '<button class="btn" id="cbIns">⬇️ התקן</button>' : ''}
+        ${st.installed ? `<button class="btn sec" id="cbTog">${st.enabled ? 'כבה (חזרה לקול החינמי ברשת)' : 'הפעל לקריינות'}</button><button class="btn sec" id="cbTry">▶️ השמע דוגמה</button>` : ''}</div>
+      ${st.installed ? `<div class="row"><label>הבעה <input type="range" id="cbEx" min="0.25" max="1.5" step="0.05" value="${st.exaggeration}"></label>
+        <label class="btn sec">🎤 הקול שלי (דגימה של 5–30 שניות)<input type="file" id="cbOwn" accept="audio/*,.m4a,.wav,.mp3" hidden></label>${st.own_voice ? '<span class="ok16">✓ הקול שלכם שמור</span>' : ''}</div>` : ''}
+      ${ins.state === 'error' ? `<div class="warn">${esc(ins.error)}</div>` : ''}<audio id="cbAud" controls hidden></audio>`;
+    if ($('cbIns')) $('cbIns').onclick = async () => { await api('/api/voice/chatterbox', { action: 'install' }); toast('ההתקנה התחילה ברקע'); const t = setInterval(async () => { const s2 = await api('/api/voice/chatterbox', { action: 'status' }); if ((s2.install || {}).state !== 'running') { clearInterval(t); cbBox(); } }, 10000); cbBox(); };
+    if ($('cbTog')) $('cbTog').onclick = async () => { await api('/api/voice/chatterbox', { action: st.enabled ? 'disable' : 'enable' }); cbBox(); };
+    if ($('cbEx')) $('cbEx').onchange = () => api('/api/voice/chatterbox', { action: 'settings', exaggeration: +$('cbEx').value });
+    if ($('cbTry')) $('cbTry').onclick = async () => { $('cbTry').disabled = true; $('cbTry').textContent = 'מייצר… (בפעם הראשונה המודל נטען)'; try { const r = await api('/api/voice/say', { text: 'שלום! זה הקול העברי המובנה של מג׳סטיק וויו. כך תישמע הקריינות בסרטונים שלכם.', language: 'he' }); const a = $('cbAud'); a.src = 'data:audio/wav;base64,' + r.wav; a.hidden = false; a.play(); } catch (e) { toast(e.message); } $('cbTry').disabled = false; $('cbTry').textContent = '▶️ השמע דוגמה'; };
+    if ($('cbOwn')) $('cbOwn').onchange = async e => { const f = e.target.files[0]; if (!f) return; if (!confirm('זה הקול שלכם? מותר להשתמש רק בקול שלכם (או של מי שנתן לכם רשות מפורשת).')) return;
+      try { const up = await api('/api/upload', f, true); await api('/api/voice/chatterbox', { action: 'own_voice', upload_id: up.audio_id, consent: true }); toast('✓ הקריינות תהיה בקול שלכם'); cbBox(); } catch (er) { toast(er.message); } };
+  }
+
   /* ---------- Sign in with OpenRouter (more brains) ---------- */
   const OR = [['anthropic/claude-sonnet-4.5', 'Claude Sonnet 4.5'], ['google/gemini-2.5-flash', 'Gemini 2.5 Flash'], ['google/gemini-2.5-pro', 'Gemini 2.5 Pro'], ['x-ai/grok-4', 'Grok 4'], ['perplexity/sonar', 'Perplexity Sonar (חיפוש ברשת)'], ['openai/gpt-4.1-mini', 'GPT-4.1 mini'], ['deepseek/deepseek-chat', 'DeepSeek']];
   async function orBox() {
@@ -150,12 +169,13 @@
     const page = document.querySelector('#view-connections .page'); if (!page || $('credits16')) return;
     page.insertAdjacentHTML('afterbegin', `<section class="block"><h3>💳 קרדיטים בשירותים <small>ירוק = יש מספיק · צהוב = מתמעט · אדום = נגמר · אפור = לא ידוע</small></h3><div id="credits16" class="crs16"></div>
         <p class="note">יתרה "חי" נקראת מהספק כשיש לו ממשק יתרה. אחרת מזינים ידנית מלוח הבקרה, והסוכן מוריד הערכה אחרי כל שוט. אין מספרים מומצאים. במצב אוטונומי הסוכן מדלג על שירות אדום ומחלק את העבודה לפי מה שנשאר.</p></section>
+      <section class="block"><h3>🎙️ קול עברי מובנה — Chatterbox <small>ריאליסטי, רץ במחשב הזה, בלי אינטרנט אחרי ההורדה הראשונה</small></h3><div id="cb16"></div></section>
       <section class="block"><h3>⬇️ הורדה מקישורים <small>YouTube, TikTok, Instagram, Facebook, X ועוד כ-1800 אתרים</small></h3>
         <p class="note">מדביקים קישור בצ'אט. אתר שמציג רק למחוברים: מתחברים אליו בעצמכם בדפדפן של האפליקציה (לשונית "דפדפן"), והאפליקציה תשאל אם להשתמש בהתחברות הזו להורדה. אתרים משתנים כל הזמן, אז כשמשהו מפסיק לעבוד, לוחצים על "עדכן".</p>
         <div class="row"><button class="btn sec" id="ytdlUp16">🔄 עדכן רכיב הורדה</button></div></section>
       <section class="block"><h3>🧠 Claude · Gemini · Grok · Perplexity — התחברות אחת <small>דרך OpenRouter: נכנסים בדף שלהם (אפשר עם Google), והמנוע מקבל מפתח אישי שלכם</small></h3><div id="or16"></div></section>
       <section class="block"><h3>🔌 MCP רשמי לכל שירות <small>מתחברים עם החשבון שלכם בדף של השירות. אין סיסמה ואין מפתח שמועתק לכאן</small></h3><div id="mcp16" class="mcs16"></div></section>`);
-    lights(); mcpList(); orBox();
+    lights(); mcpList(); orBox(); cbBox();
     const up = $('ytdlUp16'); if (up) up.onclick = async () => { up.disabled = true; up.textContent = 'מעדכן…'; try { const r = await api('/api/web-video/update', {}); toast('✓ רכיב ההורדה עודכן ' + (r.version || '')); } catch (e) { toast(e.message); } up.disabled = false; up.textContent = '🔄 עדכן רכיב הורדה'; };
   }
 
