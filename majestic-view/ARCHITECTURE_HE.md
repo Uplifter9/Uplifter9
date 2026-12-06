@@ -1,4 +1,4 @@
-# Majestic View 17 — ארכיטקטורה
+# Majestic View 18 — ארכיטקטורה
 
 ```
  טלפון (APK)                      מחשב / דפדפן                  
@@ -110,6 +110,25 @@
   - יש `try/catch` לכל פריים ו-polyfill ל-`roundRect`.
   - `captions(...pos)` מקבל את מיקום הכתוביות.
 - המודול `MV17` ב-`agent.html` מטפל בצירופים, בחיפוש ובקישורים. בטלפון הקבצים מוגשים מ-`https://mv-clips.invalid/` דרך `shouldInterceptRequest`.
+
+## גרסה 18
+- הורדות:
+  - במנוע, `studio/web_video.py`: כל host ציבורי (לא רק רשימה), דרך `research._public`.
+  - דגלי yt-dlp: `--impersonate chrome` (אם curl_cffi מותקן), `--retries`, `--no-geo-bypass`, ומגבלות גודל ואורך.
+  - כשלים מתורגמים להודעות בעברית (`_reason`). קובץ ישיר נופל ל-`fetch_media`.
+  - `POST /api/web-video/update` מעדכן את yt-dlp.
+  - `use_session`: `BrowserAgent.cookies_for(url)` לוקח רק את העוגיות של אותו אתר לקובץ Netscape בהרשאה 600, שנמחק אחרי ההורדה.
+  - בטלפון, `PhoneDownloader.java`: youtubedl-android 0.17.4 עם ffmpeg, ו-arm64/armv7 בלבד.
+  - העוגיות בטלפון נלקחות מ-`CookieManager` של הדפדפן הפנימי, רק באישור, ונמחקות אחרי ההורדה.
+  - Bridges: `dlLink`, `dlStatus`, `dlUpdate`.
+- קול: `studio/chatterbox_tts.py` (‏`ChatterboxMultilingualTTS`, ‏`language_id="he"`).
+  - הטקסט מפוצל למקטעים של עד 240 תווים, והשמע נשמר ב-cache לפי `cache_key`.
+  - `voice.py` משתמש בו לספקים edge/chatterbox כשהוא מופעל.
+  - Endpoints: `POST /api/voice/chatterbox` ו-`POST /api/voice/say`. הטלפון קורא ל-`say` כשהמנוע מחובר.
+- MCP: `mcp_servers/majestic_gen.py`, שרת MCP (SDK ‏`MCPServer`) מעל ה-API הרשמי של Kling, Luma, xAI, MiniMax ו-Veo.
+  - כלים: `generate_video` ו-`get_task_status`.
+  - ב-stdio, `mcp_hub` מריץ אותו כשירות `own` עם `cwd=ROOT`, ומקבל `local_file` רק מתוך `MV_GEN_OUT`.
+  - במצב HTTP נדרש Bearer ‏`MV_MCP_TOKEN`, והתוצרים מוגשים ב-`/files/<token>.mp4`.
 
 ## פריסה
 - `cloud/oracle/install.sh`: Ubuntu, משתמש `mv`, ‏systemd, ‏Caddy עם כתובת ‎`<ip>.sslip.io`‎ ו-HTTPS אוטומטי, והמנוע על 127.0.0.1:8790.

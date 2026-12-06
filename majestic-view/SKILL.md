@@ -2,7 +2,7 @@
 name: majestic-view-studio
 description: Create, edit, render and verify short or long videos, animated explainers, music visualizers, documentary reels and cinematic scenes using a code-first production engine, multilingual narration, and authorized media from local files, API, MCP or browser. Use when asked to produce actual MP4 video, animation, captions, storyboards, voiceovers or reusable video pipelines; not for a text-only script unless requested.
 metadata:
-  version: "17.0.0"
+  version: "18.0.0"
   language: multilingual
 ---
 

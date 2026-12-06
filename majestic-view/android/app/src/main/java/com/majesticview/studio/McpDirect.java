@@ -251,7 +251,7 @@ public class McpDirect {
     }
     static JSONObject init(int id) throws Exception {
         return new JSONObject().put("jsonrpc", "2.0").put("id", id).put("method", "initialize").put("params", new JSONObject().put("protocolVersion", PROTO)
-            .put("capabilities", new JSONObject()).put("clientInfo", new JSONObject().put("name", "majestic-view-phone").put("version", "17")));
+            .put("capabilities", new JSONObject()).put("clientInfo", new JSONObject().put("name", "majestic-view-phone").put("version", "18")));
     }
 
     class Session {
