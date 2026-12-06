@@ -10,3 +10,4 @@ anthropic>=2,<3
 playwright>=1.50,<2
 pyjwt[crypto]>=2.8,<3
 yt-dlp>=2025.1
+curl_cffi>=0.7        # lets yt-dlp look like a normal browser (TikTok and others block plain clients)

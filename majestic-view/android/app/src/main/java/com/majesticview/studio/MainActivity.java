@@ -45,7 +45,7 @@ public class MainActivity extends Activity {
     static final int PICK = 12, MIC = 13, SAVE = 14, VOICE = 15;
     static final int MAX_EXPORT_B64 = 140_000_000;
     volatile boolean localPage; byte[] pendingExport; String voiceCb;
-    SecureStore store; SiwcCore siwc; HostedDirect hosted; McpDirect mcp; OpenRouterAuth openrouter; WebView inApp; android.widget.LinearLayout inAppBox; android.widget.TextView inAppUrl; TextToSpeech tts; volatile boolean ttsReady;
+    SecureStore store; SiwcCore siwc; HostedDirect hosted; McpDirect mcp; OpenRouterAuth openrouter; PhoneDownloader dl; WebView inApp; android.widget.LinearLayout inAppBox; android.widget.TextView inAppUrl; TextToSpeech tts; volatile boolean ttsReady;
     final Map<String, String> ttsCallbacks = new HashMap<>();
     static final java.util.List<String> SITES = Arrays.asList("signup.cloud.oracle.com", "cloud.oracle.com", "suno.com", "www.meta.ai", "labs.google", "klingai.com", "grok.com", "app.runwayml.com", "hailuoai.video",
         "www.midjourney.com", "sora.com", "elevenlabs.io", "play.cartesia.ai", "www.pexels.com", "chatgpt.com", "claude.ai", "gemini.google.com", "aistudio.google.com",
@@ -88,6 +88,10 @@ public class MainActivity extends Activity {
             key = key.trim(); if (key.isEmpty() || key.length() > 500 || !key.matches("[\\x21-\\x7e]+")) return;
             store.put("key_" + provider, key);
         }
+        @JavascriptInterface public void dlLink(String cb, String url, boolean audio, boolean useSession) { if (allowed() && url != null && url.length() < 2048) async(cb, () -> dl.download(url, audio, useSession).toString()); }
+        @JavascriptInterface public void dlStatus(String cb) { if (allowed()) async(cb, () -> dl.status().toString()); }
+        @JavascriptInterface public void dlUpdate(String cb) { if (allowed()) async(cb, () -> dl.update()); }
+        @JavascriptInterface public boolean hasDownloader() { return true; }
         @JavascriptInterface public void openrouterSignIn(String cb) { if (allowed()) async(cb, () -> { openrouter.begin(); return "ok"; }); }
         @JavascriptInterface public String openrouterStatus() { try { return allowed() ? openrouter.status().toString() : "{}"; } catch (Exception e) { return "{}"; } }
         @JavascriptInterface public void removeKey(String provider) { if (allowed() && ApiLlm.find(provider) != null) store.remove("key_" + provider); }
@@ -372,6 +376,7 @@ public class MainActivity extends Activity {
         super.onCreate(state);
         store = new SecureStore(this); siwc = new SiwcCore(store); hosted = new HostedDirect(store);
         mcp = new McpDirect(store, getCacheDir(), url -> { Uri u = publicHttps(url); if (u != null) runOnUiThread(() -> openCustomTab(u)); });
+        dl = new PhoneDownloader(this);
         openrouter = new OpenRouterAuth(store, url -> { Uri u = publicHttps(url); if (u != null) runOnUiThread(() -> openCustomTab(u)); });
         tts = new TextToSpeech(this, s -> ttsReady = s == TextToSpeech.SUCCESS);
         tts.setOnUtteranceProgressListener(new UtteranceProgressListener() {

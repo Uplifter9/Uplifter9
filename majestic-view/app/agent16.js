@@ -150,9 +150,13 @@
     const page = document.querySelector('#view-connections .page'); if (!page || $('credits16')) return;
     page.insertAdjacentHTML('afterbegin', `<section class="block"><h3>💳 קרדיטים בשירותים <small>ירוק = יש מספיק · צהוב = מתמעט · אדום = נגמר · אפור = לא ידוע</small></h3><div id="credits16" class="crs16"></div>
         <p class="note">יתרה "חי" נקראת מהספק כשיש לו ממשק יתרה. אחרת מזינים ידנית מלוח הבקרה, והסוכן מוריד הערכה אחרי כל שוט. אין מספרים מומצאים. במצב אוטונומי הסוכן מדלג על שירות אדום ומחלק את העבודה לפי מה שנשאר.</p></section>
+      <section class="block"><h3>⬇️ הורדה מקישורים <small>YouTube, TikTok, Instagram, Facebook, X ועוד כ-1800 אתרים</small></h3>
+        <p class="note">מדביקים קישור בצ'אט. אתר שמציג רק למחוברים: מתחברים אליו בעצמכם בדפדפן של האפליקציה (לשונית "דפדפן"), והאפליקציה תשאל אם להשתמש בהתחברות הזו להורדה. אתרים משתנים כל הזמן, אז כשמשהו מפסיק לעבוד, לוחצים על "עדכן".</p>
+        <div class="row"><button class="btn sec" id="ytdlUp16">🔄 עדכן רכיב הורדה</button></div></section>
       <section class="block"><h3>🧠 Claude · Gemini · Grok · Perplexity — התחברות אחת <small>דרך OpenRouter: נכנסים בדף שלהם (אפשר עם Google), והמנוע מקבל מפתח אישי שלכם</small></h3><div id="or16"></div></section>
       <section class="block"><h3>🔌 MCP רשמי לכל שירות <small>מתחברים עם החשבון שלכם בדף של השירות. אין סיסמה ואין מפתח שמועתק לכאן</small></h3><div id="mcp16" class="mcs16"></div></section>`);
     lights(); mcpList(); orBox();
+    const up = $('ytdlUp16'); if (up) up.onclick = async () => { up.disabled = true; up.textContent = 'מעדכן…'; try { const r = await api('/api/web-video/update', {}); toast('✓ רכיב ההורדה עודכן ' + (r.version || '')); } catch (e) { toast(e.message); } up.disabled = false; up.textContent = '🔄 עדכן רכיב הורדה'; };
   }
 
   /* ---------- job controls ---------- */
@@ -192,7 +196,6 @@ new MutationObserver(ms => ms.forEach(m => m.addedNodes.forEach(n => {
 
 /* ===== v17: the agent's internet tools in the chat — "חפש …", links to YouTube / TikTok / Instagram / Facebook / files ===== */
 window.MV17 = (() => {
-  const SOCIAL = /(^|\.)(youtube\.com|youtu\.be|tiktok\.com|instagram\.com|facebook\.com|vimeo\.com|x\.com|twitter\.com|reddit\.com|dailymotion\.com|dai\.ly)$/i;
   const AUDIO_WORDS = /(סאונד|צליל|שיר|מוזיקה|אודיו|פסקול|רק את הקול|רק קול|audio|sound|song|music|mp3)/i;
   const wait = ms => new Promise(r => setTimeout(r, ms));
   function attach(kind, id, name) {
@@ -200,16 +203,23 @@ window.MV17 = (() => {
     renderAtt();
   }
   async function job(id) { for (;;) { await wait(1500); const st = await api('/api/jobs/' + id); if (st.state === 'done') return st; if (st.state === 'error') throw new Error(st.error || 'ההורדה נכשלה'); } }
+  const FILE_RX = /\.(mp4|mov|webm|m4v|mkv|mp3|wav|m4a|aac|ogg|opus|flac|png|jpe?g|webp|gif|heic)(\?|$)/i;
   async function link(url, text) {
     const host = new URL(url).hostname, audio = AUDIO_WORDS.test(text);
-    if (SOCIAL.test(host)) {
-      if (!confirm(`להוריד ${audio ? 'את הסאונד' : 'את הסרטון'} מ-${host} ולשלב בסרטון?\n\nמותר רק כשיש לכם זכות להשתמש בתוכן (תוכן שלכם, ברישיון, או שהיוצר התיר) והפלטפורמה מתירה הורדה.`)) return null;
-      toast(`⬇️ מוריד מ-${host}…`);
-      const st = await job((await api('/api/web-video/download', { url, authorized: true, audio })).id);
-      attach(audio ? 'audio' : 'video', st.upload_id, (audio ? '🎵 ' : '🎞️ ') + host); return audio ? 'audio' : 'video';
+    if (FILE_RX.test(new URL(url).pathname)) {
+      toast('⬇️ מוריד את הקובץ…');
+      const r = await api('/api/web-media/fetch', { url }); attach(r.kind, r.upload_id, (r.kind === 'audio' ? '🎵 ' : r.kind === 'video' ? '🎞️ ' : '🖼️ ') + host); return r.kind;
     }
-    toast('⬇️ מוריד את הקובץ…');
-    const r = await api('/api/web-media/fetch', { url }); attach(r.kind, r.upload_id, (r.kind === 'audio' ? '🎵 ' : r.kind === 'video' ? '🎞️ ' : '🖼️ ') + host); return r.kind;
+    if (!confirm(`להוריד ${audio ? 'את הסאונד' : 'את הסרטון'} מ-${host} ולשלב בסרטון?\n\nרק כשיש לכם זכות להשתמש בתוכן (שלכם, ברישיון, או שהיוצר התיר).`)) return null;
+    const run = async use_session => { toast(`⬇️ מוריד מ-${host}…`); return job((await api('/api/web-video/download', { url, authorized: true, audio, use_session })).id); };
+    let st;
+    try { st = await run(false); }
+    catch (e) {
+      if (!/מחוברים|התחברו|חסם/.test(e.message) || !confirm(`${e.message}\n\nלהשתמש בהתחברות שלכם לאתר ${host} מהדפדפן של האפליקציה? (התחברו שם קודם בעצמכם. רק העוגיות של האתר הזה נמסרות להורדה הזו, ונמחקות אחריה)`)) throw e;
+      st = await run(true);
+    }
+    const kind = st.asset_kind || (audio ? 'audio' : 'video');
+    attach(kind, st.upload_id, (kind === 'audio' ? '🎵 ' : '🎞️ ') + host); return kind;
   }
   async function search(q, bubble) {
     const r = await api('/api/research', { query: q, images: true });

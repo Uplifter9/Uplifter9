@@ -24,7 +24,7 @@ class WebVideo(unittest.TestCase):
     def test_identify_normalizes_and_rejects(self):
         self.assertEqual(web_video.identify('https://youtu.be/dQw4w9WgXcQ?t=3')['url'], 'https://www.youtube.com/watch?v=dQw4w9WgXcQ')
         self.assertEqual(web_video.identify('https://vimeo.com/123456')['provider'], 'vimeo')
-        for bad in ('http://youtube.com/watch?v=dQw4w9WgXcQ', 'https://evil.com/v.mp4', 'https://user:pw@youtube.com/watch?v=dQw4w9WgXcQ',
+        for bad in ('http://youtube.com/watch?v=dQw4w9WgXcQ', 'https://10.0.0.7/v.mp4', 'https://user:pw@youtube.com/watch?v=dQw4w9WgXcQ',
                     'https://www.youtube.com/playlist?list=x', 'https://www.instagram.com/accounts/login/', 'https://127.0.0.1/x'):
             with self.assertRaises(ValueError): web_video.identify(bad)
 
@@ -119,7 +119,7 @@ class ServerAuth(unittest.TestCase):
 
     def test_web_video_inspect_validation(self):
         h = f'127.0.0.1:{self.port}'
-        code, _, body = self.req('/api/web-video/inspect', h, 'POST', json.dumps({'url': 'https://evil.com/a.mp4'}).encode(), {'Content-Type': 'application/json'})
+        code, _, body = self.req('/api/web-video/inspect', h, 'POST', json.dumps({'url': 'https://192.168.1.4/a.mp4'}).encode(), {'Content-Type': 'application/json'})
         self.assertEqual(code, 400)
         code, _, body = self.req('/api/web-video/download', h, 'POST', json.dumps({'url': 'https://youtu.be/dQw4w9WgXcQ'}).encode(), {'Content-Type': 'application/json'})
         self.assertEqual(code, 400); self.assertIn('זכויות', json.loads(body)['error'])

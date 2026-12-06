@@ -625,12 +625,19 @@ function renderConn() {
     <div class="row"><button class="btn" data-save="${p.id}">שמור</button><button class="btn sec" data-site="${sites[p.id]}">קבלת מפתח ↗</button>${p.has_key ? `<button class="btn sec" data-del="${p.id}">מחק</button>` : ''}</div></div>`).join('') || '<p class="sub">חיבורי API זמינים באפליקציה.</p>';
   document.querySelectorAll('[data-save]').forEach(b => b.onclick = () => { const id = b.dataset.save, k = document.querySelector(`[data-key="${id}"]`).value.trim(); if (k) N.setKey(id, k); N.setModel(id, document.querySelector(`[data-model="${id}"]`).value.trim()); toast('נשמר (מוצפן)'); renderConn(); });
   document.querySelectorAll('[data-del]').forEach(b => b.onclick = () => { N.removeKey(b.dataset.del); renderConn(); });
-  orCard();
+  orCard(); dlCard();
   document.querySelectorAll('[data-site]').forEach(b => b.onclick = () => N && N.openSite(b.dataset.site));
 }
 /* "Sign in with OpenRouter": one sign-in on OpenRouter's own page gives Claude, Gemini, Grok, Perplexity, GPT, DeepSeek as the brain */
 const OR_MODELS = [['anthropic/claude-sonnet-4.5', 'Claude Sonnet 4.5'], ['google/gemini-2.5-flash', 'Gemini 2.5 Flash'], ['google/gemini-2.5-pro', 'Gemini 2.5 Pro'], ['x-ai/grok-4', 'Grok 4'],
   ['perplexity/sonar', 'Perplexity Sonar (עם חיפוש ברשת)'], ['openai/gpt-4.1-mini', 'GPT-4.1 mini'], ['deepseek/deepseek-chat', 'DeepSeek']];
+function dlCard() {   // the built-in downloader (yt-dlp inside the app)
+  if (!N || !N.dlLink) return; let el = $('dlCard'); if (!el) { el = document.createElement('div'); el.className = 'card'; el.id = 'dlCard'; $('apiCards').before(el); }
+  el.innerHTML = `<h3>⬇️ הורדה מקישורים — בתוך הטלפון</h3><p class="sub">מדביקים בצ'אט קישור מ-YouTube, ‏TikTok, ‏Instagram, ‏Facebook, ‏X ועוד כ-1800 אתרים, והסרטון או הסאונד יורד ומשתלב בסרטון. בלי מנוע. אתר שמציג רק למחוברים: מתחברים אליו בעצמכם בדפדפן שבתוך האפליקציה, והאפליקציה תשאל אם להשתמש בהתחברות הזו.</p>
+    <div class="row"><button class="btn sec" id="dlUp">🔄 עדכן רכיב הורדה</button><span class="sub" id="dlVer"></span></div>`;
+  call('dlStatus').then(v => { const s2 = JSON.parse(v); $('dlVer').textContent = s2.version ? 'גרסה ' + s2.version : ''; }).catch(() => { });
+  $('dlUp').onclick = () => { $('dlUp').disabled = true; $('dlUp').textContent = 'מעדכן…'; call('dlUpdate').then(v => toast(v === 'ALREADY_UP_TO_DATE' ? 'כבר מעודכן ✓' : 'עודכן ✓')).catch(e => toast(e.message)).finally(() => { $('dlUp').disabled = false; $('dlUp').textContent = '🔄 עדכן רכיב הורדה'; }); };
+}
 function orCard() {
   if (!N || !N.openrouterSignIn) return; let el = $('orCard'); if (!el) { el = document.createElement('div'); el.className = 'card'; el.id = 'orCard'; $('apiCards').before(el); }
   let st = {}; try { st = JSON.parse(N.openrouterStatus() || '{}'); } catch (e) { }
@@ -1353,7 +1360,6 @@ $('len').addEventListener('input', () => { delete $('len').dataset.secs; });
 /* ===================== v17 on the phone: your own files, web search + reference images, links (YouTube / TikTok / Instagram / Facebook / files) ===================== */
 const MV17 = (() => {
   const items = [];   // {kind:'image'|'video'|'audio', url, name, role:'music'|'voice'}
-  const SOCIAL = /(^|\.)(youtube\.com|youtu\.be|tiktok\.com|instagram\.com|facebook\.com|vimeo\.com|x\.com|twitter\.com|reddit\.com|dailymotion\.com|dai\.ly)$/i;
   const AUDIO_WORDS = /(סאונד|צליל|שיר|מוזיקה|אודיו|פסקול|רק את הקול|רק קול|audio|sound|song|music|mp3)/i;
   const kindOf = f => /^image\//.test(f.type) || /\.(jpe?g|png|webp|gif|bmp|heic|avif)$/i.test(f.name) ? 'image' : /^audio\//.test(f.type) || /\.(mp3|wav|m4a|aac|flac|ogg|opus|wma|aiff?)$/i.test(f.name) ? 'audio' : /^video\//.test(f.type) || /\.(mp4|mov|webm|mkv|3gp|m4v|avi)$/i.test(f.name) ? 'video' : null;
 
@@ -1447,21 +1453,31 @@ const MV17 = (() => {
   }
 
   // links in a message: a file → downloaded on the phone; YouTube / TikTok / Instagram / Facebook → through the engine (needs yt-dlp; only with rights)
+  const FILE_RX = /\.(mp4|mov|webm|m4v|3gp|mkv|mp3|wav|m4a|aac|ogg|opus|flac|png|jpe?g|webp|gif)(\?|$)/i;
   async function link(url, text, bubble) {
     const host = new URL(url).hostname;
-    if (SOCIAL.test(host)) {
-      if (!LIVE.hasEngine()) { bubble.insertAdjacentHTML('beforeend', `<div class="warn">הורדה מ-${esc(host)} רצה במנוע (שם מותקן רכיב ההורדה). בטלפון בלי מנוע: שמרו את הקובץ מהאפליקציה של ${esc(host)} (אם היא מאפשרת) וצרפו אותו ב-📎.</div>`); return; }
-      const audio = AUDIO_WORDS.test(text);
-      if (!confirm(`להוריד ${audio ? 'את הסאונד' : 'את הסרטון'} מ-${host} ולשלב בסרטון?\n\nמותר רק כשיש לכם זכות להשתמש בתוכן (תוכן שלכם, ברישיון, או שהיוצר התיר) והפלטפורמה מתירה הורדה.`)) return;
-      const engine = (m, p, b) => call('engineCall', m, p, m === 'POST' ? JSON.stringify(b || {}) : '').then(x => JSON.parse(x));
-      const act = ACT.add('⬇️', host, 'מוריד במנוע'); let j = await engine('POST', '/api/web-video/download', { url, authorized: true, audio }), st;
-      for (;;) { await new Promise(r => setTimeout(r, 1500)); st = await engine('GET', '/api/jobs/' + j.id); if (st.state === 'done') break; if (st.state === 'error') { act.fail(st.error); throw new Error(st.error); } }
-      const tk = await engine('POST', '/api/live/ticket'), base = native().savedServer().replace(/\/$/, '');
-      const f = JSON.parse(await call('fetchMedia', `${base}/files/${j.id}/${st.lab_files[0]}?t=${tk.ticket}`));
-      add(f.kind, 'https://mv-clips.invalid/' + f.name, (audio ? '🎵 ' : '🎞️ ') + host, audio ? 'music' : undefined); act.ok('צורף'); return;
+    if (FILE_RX.test(new URL(url).pathname)) { const act = ACT.add('⬇️', host, 'מוריד קובץ'); const f = JSON.parse(await call('fetchMedia', url)); add(f.kind, 'https://mv-clips.invalid/' + f.name, host); act.ok('צורף'); return; }
+    const audio = AUDIO_WORDS.test(text);
+    if (!(N && N.dlLink) && !LIVE.hasEngine()) { bubble.insertAdjacentHTML('beforeend', `<div class="warn">ההורדה מ-${esc(host)} דורשת את רכיב ההורדה של האפליקציה (מגרסה 18) או מנוע. אפשר גם לשמור את הקובץ מהאפליקציה של ${esc(host)} ולצרף ב-📎.</div>`); return; }
+    if (!confirm(`להוריד ${audio ? 'את הסאונד' : 'את הסרטון'} מ-${host} ולשלב בסרטון?\n\nרק כשיש לכם זכות להשתמש בתוכן (שלכם, ברישיון, או שהיוצר התיר).`)) return;
+    if (N && N.dlLink) {   // right on the phone: yt-dlp built into the app
+      const act = ACT.add('⬇️', host, 'מוריד בטלפון…'); let f;
+      try { f = JSON.parse(await call('dlLink', url, audio, false)); }
+      catch (e) {
+        if (!/^LOGIN\|/.test(e.message)) { act.fail(e.message); throw e; }
+        const msg = e.message.slice(6);
+        if (!confirm(`${msg}\n\nכבר התחברתם ל-${host} בדפדפן של האפליקציה? אישור = להשתמש בהתחברות הזו (רק העוגיות של האתר הזה, להורדה הזו בלבד). ביטול = לפתוח את האתר כדי להתחבר.`)) { act.fail('צריך להתחבר לאתר'); if (N.inApp) N.inApp('https://' + host + '/'); throw new Error('התחברו לאתר בדפדפן שנפתח בתוך האפליקציה, סגרו אותו ושלחו שוב את הקישור'); }
+        act.set(null, 'מוריד עם ההתחברות שלכם…');
+        try { f = JSON.parse(await call('dlLink', url, audio, true)); } catch (e2) { act.fail(e2.message.replace(/^LOGIN\|/, '')); throw new Error(e2.message.replace(/^LOGIN\|/, '')); }
+      }
+      add(f.kind, 'https://mv-clips.invalid/' + f.name, (f.kind === 'audio' ? '🎵 ' : '🎞️ ') + host, f.kind === 'audio' ? 'music' : undefined); act.ok('צורף'); return;
     }
-    const act = ACT.add('⬇️', host, 'מוריד קובץ');
-    const f = JSON.parse(await call('fetchMedia', url)); add(f.kind, 'https://mv-clips.invalid/' + f.name, host); act.ok('צורף');
+    const engine = (m, p, b) => call('engineCall', m, p, m === 'POST' ? JSON.stringify(b || {}) : '').then(x => JSON.parse(x));
+    const act = ACT.add('⬇️', host, 'מוריד במנוע'); let j = await engine('POST', '/api/web-video/download', { url, authorized: true, audio }), st;
+    for (;;) { await new Promise(r => setTimeout(r, 1500)); st = await engine('GET', '/api/jobs/' + j.id); if (st.state === 'done') break; if (st.state === 'error') { act.fail(st.error); throw new Error(st.error); } }
+    const tk = await engine('POST', '/api/live/ticket'), base = native().savedServer().replace(/\/$/, '');
+    const f = JSON.parse(await call('fetchMedia', `${base}/files/${j.id}/${st.lab_files[0]}?t=${tk.ticket}`));
+    const k = st.asset_kind || f.kind; add(k, 'https://mv-clips.invalid/' + f.name, (k === 'audio' ? '🎵 ' : '🎞️ ') + host, k === 'audio' ? 'music' : undefined); act.ok('צורף');
   }
   async function pre(t) {
     const m = t.match(/^(?:חפש|תחפש|חיפוש|search)\s*[:：]?\s+(.+)/i);

@@ -178,6 +178,16 @@ class BrowserAgent:
         if 'error' in box: raise box['error']
         return box.get('result')
 
+    def cookies_for(self, url):
+        """Cookies the user's own signed-in app browser holds for this one site (for a download they confirmed). Never other sites."""
+        from urllib.parse import urlsplit
+        host = urlsplit(url).hostname or ''
+        site = '.'.join(host.split('.')[-2:])
+        def get():
+            ctx = self._context()
+            return [c for c in ctx.cookies(['https://' + host + '/', 'https://www.' + site + '/', 'https://' + site + '/']) if str(c.get('domain', '')).lstrip('.').endswith(site)]
+        return self.call(get, timeout=60)
+
     # ---- inside worker thread ----
     def _context(self, headless=None):
         if self.ctx:

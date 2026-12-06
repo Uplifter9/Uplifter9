@@ -273,7 +273,14 @@ def web_video_task(jid,p):
     try:
         status(jid,state='media',progress=15)
         audio=bool(p.get('audio')); name='agent.m4a' if audio else 'agent.mp4'
-        prov=web_video.download(p['url'],WORK/jid/name,p.get('authorized'),audio=audio)
+        ck=None
+        if p.get('use_session'):
+            status(jid,state='media',progress=10,detail='לוקח את ההתחברות שלכם מהדפדפן של האפליקציה (רק לאתר הזה)')
+            try:ck=BROWSER.cookies_for(p['url'])
+            except Exception:ck=None
+        prov=web_video.download(p['url'],WORK/jid/name,p.get('authorized'),audio=audio,cookies=ck)
+        prov.pop('cookies',None);audio=prov.get('kind')=='audio'
+        if audio and name.endswith('.mp4'):(WORK/jid/name).rename(WORK/jid/'agent.m4a');name='agent.m4a'
         json_write(WORK/jid/'report.json',prov)
         uid=uuid.uuid4().hex;(WORK/'uploads').mkdir(exist_ok=True);shutil.copyfile(WORK/jid/name,WORK/'uploads'/uid)
         status(jid,state='done',progress=100,lab_files=[name],upload_id=uid,asset_kind='audio' if audio else 'video',provenance=prov)
@@ -531,13 +538,17 @@ input,button{{box-sizing:border-box;width:100%;padding:14px;margin:8px 0;font:in
         try:
             length=int(self.headers.get('Content-Length',0));path=urlsplit(self.path).path
             if path.startswith('/api/live/'):return self.live_post(path,length)
-            if path in ('/api/web-video/inspect','/api/web-video/download'):
+            if path in ('/api/web-video/inspect','/api/web-video/download','/api/web-video/update'):
                 if length>4096:raise ValueError('בקשה גדולה מדי')
-                b=json.loads(self.rfile.read(length) or b'{}');info=web_video.identify(b.get('url'))
+                b=json.loads(self.rfile.read(length) or b'{}')
+                if path=='/api/web-video/update':
+                    if not (self.is_loopback_host() or self.paired_proxy()):raise PermissionError('רק מהמנוע')
+                    return self.j(web_video.update())
+                info=web_video.identify(b.get('url'))
                 if path.endswith('/inspect'):return self.j(web_video.inspect(info['url']))
                 if b.get('authorized') is not True:raise PermissionError('אשרו שהפלטפורמה מתירה הורדה ושיש לכם זכויות שימוש')
                 jid=uuid.uuid4().hex;(WORK/jid).mkdir();jobs[jid]={'id':jid,'title':'ייבוא סרטון · '+info['provider'],'state':'queued','progress':0,'kind':'web_video'};status(jid)
-                threading.Thread(target=web_video_task,args=(jid,{'url':info['url'],'authorized':True,'audio':b.get('audio') is True}),daemon=True).start();return self.j(jobs[jid],202)
+                threading.Thread(target=web_video_task,args=(jid,{'url':info['url'],'authorized':True,'audio':b.get('audio') is True,'use_session':b.get('use_session') is True}),daemon=True).start();return self.j(jobs[jid],202)
             if path=='/api/research':
                 from studio import research
                 if length>4096:raise ValueError('בקשה גדולה מדי')
