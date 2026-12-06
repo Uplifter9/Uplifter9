@@ -126,7 +126,8 @@
       <div class="row">${p.connected ? `<button class="btn sec" data-a="disconnect" data-s="${p.id}">נתק</button>` : ''}
         ${!p.connected && p.url ? `<button class="btn" data-a="oauth" data-s="${p.id}">🔐 התחבר עם החשבון</button>` : ''}
         ${!p.connected && (p.id === 'fal' || p.auth === 'auto') ? `<button class="btn sec" data-a="key" data-s="${p.id}">🔑 עם מפתח</button>` : ''}
-        ${!p.connected && p.stdio ? `<button class="btn sec" data-a="stdio" data-s="${p.id}">⚙️ שרת מקומי</button>` : ''}
+        ${!p.connected && p.stdio && p.own ? `<button class="btn" data-a="ownkey" data-s="${p.id}">🔑 חבר עם מפתח API</button>` : ''}
+        ${!p.connected && p.stdio && !p.own ? `<button class="btn sec" data-a="stdio" data-s="${p.id}">⚙️ שרת מקומי</button>` : ''}
         ${!p.connected && p.custom && p.auth === 'none' ? `<button class="btn" data-a="plain" data-s="${p.id}">🔌 התחבר</button>` : ''}
         ${!p.connected && p.custom && p.auth === 'key' ? `<button class="btn" data-a="plain" data-s="${p.id}">🔑 התחבר עם המפתח שנשמר</button>` : ''}
         ${p.custom ? `<button class="btn sec" data-a="remove" data-s="${p.id}">🗑 הסר</button>` : ''}</div></div>`).join('') + `
@@ -156,6 +157,7 @@
       const body = { service: svc };
       if (a === 'key') { const k = prompt('הדביקו את מפתח ה-API של השירות (נשמר רק במנוע, בהרשאה 600):'); if (!k) return; body.key = k.trim(); }
       if (a === 'stdio') body.mode = 'stdio';
+      if (a === 'ownkey') { const k = prompt('הדביקו את מפתח ה-API של השירות (נשמר רק במנוע, בהרשאה 600; ריק = להשתמש במפתח שכבר שמור):'); if (k === null) return; if (k.trim()) body.key = k.trim(); body.mode = 'stdio'; }
       if (a === 'plain') body.mode = 'plain';
       toast('מתחבר…'); const r = await api('/api/mcp/connect', body);
       if (r.state === 'waiting_signin') { window.open(r.auth_url, '_blank', 'noopener'); toast('נפתח דף ההתחברות של השירות — התחברו שם וחזרו לכאן'); }

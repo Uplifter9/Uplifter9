@@ -10,7 +10,7 @@
   input schema from the shot (prompt / duration / aspect ratio), call it, then find the media URL in
   the result — polling the service's status tool when the first answer is only a job id.
 """
-import hashlib, asyncio, json, os, re, secrets, stat, threading, time
+import shutil, sys, hashlib, asyncio, json, os, re, secrets, stat, threading, time
 from contextlib import asynccontextmanager
 from pathlib import Path
 from urllib.parse import urlsplit
@@ -96,7 +96,7 @@ def listing(conn_services=None):
     for sid, p in PRESETS.items():
         st = (conn_services or {}).get(sid, {}).get('mcp', {})
         out.append({'id': sid, 'name': p['name'], 'kind': p['kind'], 'url': p.get('url'), 'transport': p.get('transport'), 'auth': p.get('auth'),
-                    'reason': p.get('reason'), 'note': p.get('note'), 'source': p.get('source'), 'stdio': bool(p.get('stdio')), 'custom': bool(p.get('custom')),
+                    'reason': p.get('reason'), 'note': p.get('note'), 'source': p.get('source'), 'stdio': bool(p.get('stdio')), 'custom': bool(p.get('custom')), 'own': bool(p.get('own')),
                     'connected': bool(st.get('enabled') and st.get('hub')), 'tools': len(st.get('tools') or []), 'tool': st.get('tool'),
                     'flow': {k: v for k, v in FLOWS.get(sid, {}).items() if k in ('state', 'error', 't')}})
     return out
@@ -164,7 +164,8 @@ async def open_session(spec, service=None, redirect_uri=None, interactive=False)
         from mcp import StdioServerParameters
         from mcp.client.stdio import stdio_client
         env = {k: os.environ[k] for k in ['PATH', 'HOME', 'SYSTEMROOT', 'TEMP', 'TMP'] + list(spec.get('env_names', [])) if k in os.environ}
-        async with stdio_client(StdioServerParameters(command=spec['command'], args=spec.get('args', []), env=env)) as (r, w):
+        if spec.get('args')[:2] == ['-m', 'mcp_servers.majestic_gen']: env['MV_GEN_OUT'] = os.getenv('MV_GEN_OUT', str(ROOT / 'workspace' / 'mcp-gen'))
+        async with stdio_client(StdioServerParameters(command=spec['command'], args=spec.get('args', []), env=env, cwd=str(ROOT))) as (r, w):
             async with ClientSession(r, w) as s:
                 await s.initialize(); yield s
         return
@@ -193,7 +194,8 @@ def spec_for(service, mode=None):
     p = PRESETS.get(service)
     if not p: raise ValueError('אין שרת MCP רשמי מוכר לשירות הזה')
     if mode == 'stdio' or (not p.get('url') and p.get('stdio')):
-        sd = p['stdio']; return {'enabled': True, 'hub': True, 'transport': 'stdio', 'command': sd['command'], 'args': sd['args'], 'env_names': sd['env_names'], 'auth': 'stdio'}
+        sd = p['stdio']; cmd = sys.executable if sd['command'] == 'python' else sd['command']   # our own server runs with the engine's Python
+        return {'enabled': True, 'hub': True, 'transport': 'stdio', 'command': cmd, 'args': sd['args'], 'env_names': sd['env_names'], 'auth': 'stdio'}
     if not p.get('url'): raise ValueError(p.get('reason') or 'אין שרת MCP רשמי לשירות הזה')
     base = p
     if mode == 'key' and p.get('alt', {}).get('auth') == 'key': base = {**p, **p['alt']}
@@ -325,6 +327,25 @@ def _job_id(result_json):
     return m.group(1) if m else None
 
 
+def _local_file(result_json):
+    """A local MCP server on this computer (stdio, e.g. mcp_servers.majestic_gen for Veo) may hand back a file it saved.
+    Accepted only inside its output folder."""
+    def walk(o):
+        if isinstance(o, dict):
+            if isinstance(o.get('local_file'), str): return o['local_file']
+            return next((r for r in map(walk, o.values()) if r), None)
+        if isinstance(o, list): return next((r for r in map(walk, o) if r), None)
+        if isinstance(o, str) and o.strip().startswith('{'):
+            try: return walk(json.loads(o))
+            except Exception: return None
+    p = walk(result_json)
+    if not p: return None
+    out = Path(os.getenv('MV_GEN_OUT', str(ROOT / 'workspace' / 'mcp-gen'))).resolve()
+    try: f = Path(p).resolve()
+    except Exception: return None
+    return 'file://' + str(f) if f.is_file() and out in f.parents else None
+
+
 async def _generate(spec, service, shot, kind, timeout):
     async with open_session(spec, service) as s:
         tools = {t.name: t for t in (await s.list_tools()).tools}
@@ -342,7 +363,8 @@ async def _generate(spec, service, shot, kind, timeout):
                 await asyncio.sleep(6)
                 r2 = (await s.call_tool(poll, {key: jid})).model_dump(mode='json', by_alias=True)
                 if re.search(r'"(failed|error|canceled|cancelled)"', json.dumps(r2).lower()) and not _media_url(r2): raise RuntimeError('היצירה נכשלה אצל השירות')
-                url = _media_url(r2)
+                url = _media_url(r2) or (_local_file(r2) if spec.get('transport') == 'stdio' else None)
+        if not url and spec.get('transport') == 'stdio': url = _local_file(res)
         if not url: raise RuntimeError('השירות לא החזיר קישור למדיה')
         return url, name
 
@@ -353,6 +375,7 @@ def generate(service, spec, shot, target, kind='video', timeout=1500):
     url, tool = asyncio.run(asyncio.wait_for(_generate(spec, service, shot, kind, timeout), timeout + 120))
     ext = (re.search(r'\.(mp4|mov|webm|m4v|mp3|wav|m4a|ogg|png|jpe?g|webp)(?:\?|$)', url, re.I) or [None, 'mp4'])[1].lower()
     path = Path(target).with_suffix('.' + ext)
+    if url.startswith('file://'): shutil.copyfile(url[7:], path); return path
     download(url, path, [urlsplit(url).hostname])
     return path
 
