@@ -1,0 +1,83 @@
+{
+  "note": "Creative presets only; verify current platform specs. Default max_bytes is mobile target, override for long-form masters.",
+  "profiles": {
+    "vertical_hd": {
+      "width": 720,
+      "height": 1280,
+      "fps": 24,
+      "max_bytes": 100000000
+    },
+    "vertical_fhd": {
+      "width": 1080,
+      "height": 1920,
+      "fps": 24,
+      "max_bytes": 100000000
+    },
+    "landscape_hd": {
+      "width": 1280,
+      "height": 720,
+      "fps": 24,
+      "max_bytes": 100000000
+    },
+    "landscape_fhd": {
+      "width": 1920,
+      "height": 1080,
+      "fps": 24,
+      "max_bytes": 100000000
+    },
+    "square": {
+      "width": 1080,
+      "height": 1080,
+      "fps": 24,
+      "max_bytes": 100000000
+    },
+    "square_hd": {
+      "width": 720,
+      "height": 720,
+      "fps": 24,
+      "max_bytes": 100000000
+    },
+    "portrait_4x5": {
+      "width": 1080,
+      "height": 1350,
+      "fps": 24,
+      "max_bytes": 100000000
+    },
+    "portrait_4x5_hd": {
+      "width": 720,
+      "height": 900,
+      "fps": 24,
+      "max_bytes": 100000000
+    },
+    "portrait_2x3": {
+      "width": 1080,
+      "height": 1620,
+      "fps": 24,
+      "max_bytes": 100000000
+    },
+    "portrait_3x4": {
+      "width": 1080,
+      "height": 1440,
+      "fps": 24,
+      "max_bytes": 100000000
+    },
+    "cinematic_21x9": {
+      "width": 1680,
+      "height": 720,
+      "fps": 24,
+      "max_bytes": 100000000
+    },
+    "landscape_4k": {
+      "width": 3840,
+      "height": 2160,
+      "fps": 24,
+      "max_bytes": 100000000
+    },
+    "vertical_4k": {
+      "width": 2160,
+      "height": 3840,
+      "fps": 24,
+      "max_bytes": 100000000
+    }
+  }
+}

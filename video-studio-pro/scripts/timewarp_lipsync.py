@@ -25,8 +25,9 @@ Usage:
 import argparse
 import difflib
 import json
-import os
 import re
+import os
+import math
 import subprocess
 import sys
 
@@ -70,28 +71,26 @@ def build_anchors(clip_words, song_words, start, end, clip_dur):
     a = [norm(w["w"]) for w in clip_words]
     b = [norm(w["w"]) for w in target]
     sm = difflib.SequenceMatcher(None, a, b, autojunk=False)
-    pairs, shot = [], end - start
+    pairs = []
     for blk in sm.get_matching_blocks():
         for k in range(blk.size):
             cw, tw = clip_words[blk.a + k], target[blk.b + k]
-            src, dst = float(cw["s"]), float(tw["s"]) - start
-            if 0 <= src <= clip_dur and 0 <= dst <= shot:  # ignore matches outside the clip/shot
-                pairs.append((src, dst))
+            pairs.append((cw["s"], tw["s"] - start))
     matched = len(pairs)
-    if matched < max(1, len(target) // 2):
+    if matched != len(target) or matched != len(clip_words):
         die(f"only {matched}/{len(target)} words matched: the clip does not sing this line")
     # anchors: clip start -> 0, each matched word onset, clip end -> shot length
+    if not 0 <= start < end or clip_dur <= 0: die("invalid interval")
+    if any(not (0<=x<=clip_dur and 0<=y<=end-start) for x,y in pairs): die("word outside shot")
     anchors = [(0.0, 0.0)] + sorted(pairs) + [(clip_dur, end - start)]
     clean = [anchors[0]]
     for src, dst in anchors[1:]:
         if src > clean[-1][0] + 0.04 and dst > clean[-1][1] + 0.04:
             clean.append((src, dst))
-    if clean[-1] != anchors[-1]:  # make sure we end exactly at the shot length
-        if len(clean) < 2:
-            die("no usable alignment anchors")
+    if clean[-1] != anchors[-1]:
+        if len(clean)<2: die("no usable anchors")
         clean[-1] = anchors[-1]
-    if len(clean) < 2:
-        die("no usable alignment anchors")
+    if len(clean)<2: die("insufficient alignment anchors")
     return clean, matched, len(target)
 
 
@@ -106,13 +105,11 @@ def main():
     ap.add_argument("--lang", default="he")
     ap.add_argument("--fps", type=int, default=30)
     ap.add_argument("--soft", type=float, default=0.08)
-    ap.add_argument("--hard", type=float, default=0.25)
+    ap.add_argument("--hard", type=float, default=0.15)
     a = ap.parse_args()
-    if not 0 <= a.start < a.end:
-        die(f"invalid shot interval {a.start}-{a.end}")
-    if not 0 <= a.soft <= a.hard <= 0.5 or a.fps <= 0:
-        die("invalid settings: need 0 <= soft <= hard <= 0.5 and fps > 0")
 
+    if os.path.exists(a.out): die("output exists; choose revision")
+    if not 0 <= a.soft <= a.hard <= .25 or a.fps<=0: die("invalid warp settings")
     clip_dur = probe_duration(a.clip)
     clip_words = load_words(a.clip_words) if a.clip_words else transcribe_clip(a.clip, a.lang)
     anchors, matched, total = build_anchors(clip_words, load_words(a.song_words), a.start, a.end, clip_dur)
@@ -122,7 +119,7 @@ def main():
         factor = (d1 - d0) / (s1 - s0)  # >1 = slow down
         dev = abs(factor - 1)
         edge = i == 0 or i == len(anchors) - 2  # lead-in / tail: no lip motion, looser limit
-        if dev > (1.0 if edge else a.hard):
+        if dev > a.hard:
             die(f"piece {i} ({s0:.2f}-{s1:.2f}s of clip) needs speed x{1 / factor:.2f}: "
                 f"mouth motion would look wrong. Generate a new take closer to the song tempo.")
         if dev > a.soft and not edge:
@@ -132,15 +129,12 @@ def main():
     shot = a.end - a.start
     graph = ";".join(parts) + f";{''.join(labels)}concat=n={len(labels)}:v=1:a=0," \
         f"fps={a.fps},trim=duration={shot:.4f},setpts=PTS-STARTPTS[v]"
-    pending = a.out + ".pending.mp4"  # written aside and swapped in only after the check
     subprocess.run(["ffmpeg", "-y", "-v", "error", "-i", a.clip, "-filter_complex", graph, "-map", "[v]",
                     "-an", "-c:v", "libx264", "-preset", "veryfast", "-crf", "16", "-pix_fmt", "yuv420p",
-                    pending], check=True)
-    got = probe_duration(pending)
+                    a.out], check=True)
+    got = probe_duration(a.out)
     if abs(got - shot) > 1.5 / a.fps:
-        os.remove(pending)
         die(f"output is {got:.3f}s, expected {shot:.3f}s")
-    os.replace(pending, a.out)
     print(f"WARPED {a.out}: {got:.2f}s, {matched}/{total} words anchored, {len(labels)} pieces"
           + (f", warnings: {'; '.join(warnings)}" if warnings else ""))
 

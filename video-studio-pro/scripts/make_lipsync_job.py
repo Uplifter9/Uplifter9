@@ -14,8 +14,10 @@ Then upload/sync the folder to Google Drive (MyDrive/lipsync_jobs/) and run the 
 """
 
 import argparse
-import json
 import os
+import json
+import hashlib
+from pathlib import Path
 import subprocess
 import sys
 
@@ -35,25 +37,20 @@ def main():
     ap.add_argument("--jobs-dir", required=True)
     ap.add_argument("--name", required=True)
     a = ap.parse_args()
-    if not 0 <= a.start < a.end <= duration(a.audio) + 0.001:
-        sys.exit(f"JOB REFUSED: interval {a.start}-{a.end}s is outside the audio")
-    if not a.name or a.name in (".", "..") or os.path.basename(a.name) != a.name or "\\" in a.name:
-        sys.exit("JOB REFUSED: job name must be a plain folder name")
+    if not 0<=a.start<a.end<=duration(a.audio)+.001: sys.exit("JOB REFUSED: invalid audio interval")
+    if not a.name or a.name in (".","..") or Path(a.name).name!=a.name or "\\" in a.name: sys.exit("JOB REFUSED: invalid name")
     shot = a.end - a.start
     if duration(a.face) + 1e-3 < shot:
         sys.exit(f"JOB REFUSED: face clip is {duration(a.face):.2f}s but the shot is {shot:.2f}s. "
                  "Looping would repeat motion: generate a longer face clip.")
-    d, rev = os.path.join(a.jobs_dir, a.name), 1
-    while os.path.exists(d):  # never overwrite an earlier job: take the next revision automatically
-        rev += 1
-        d = os.path.join(a.jobs_dir, f"{a.name}_r{rev}")
-    os.makedirs(d)
+    d = os.path.join(a.jobs_dir, a.name)
+    if os.path.exists(d): sys.exit("JOB REFUSED: existing job preserved; use new revision")
+    os.makedirs(d, exist_ok=False)
     subprocess.run(["ffmpeg", "-y", "-v", "error", "-i", a.face, "-t", f"{shot:.3f}", "-an",
                     "-c:v", "libx264", "-crf", "16", "-pix_fmt", "yuv420p", os.path.join(d, "video.mp4")], check=True)
     subprocess.run(["ffmpeg", "-y", "-v", "error", "-ss", f"{a.start:.3f}", "-i", a.audio, "-t", f"{shot:.3f}",
                     "-ac", "1", "-ar", "16000", os.path.join(d, "audio.wav")], check=True)
-    with open(os.path.join(d, "status.json"), "w") as fh:
-        json.dump({"status": "prepared", "duration": round(shot, 3)}, fh)
+    Path(d,"status.json").write_text(json.dumps({"status":"prepared","duration":shot}))
     print(f"JOB READY: {d} ({shot:.2f}s)")
 
 

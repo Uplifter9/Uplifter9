@@ -56,29 +56,25 @@ def estimate_beats(x, sr):
         tempo, beats = librosa.beat.beat_track(y=x, sr=sr, units="time")
         tempo = float(np.atleast_1d(tempo)[0])
         return round(tempo, 1), [round(float(b), 3) for b in beats], "librosa"
-    except Exception as exc:  # missing or broken librosa: approximate numpy fallback
-        print(f"librosa unavailable/failed ({type(exc).__name__}); using numpy beat estimate")
+    except Exception as exc:
+        print(f"librosa unavailable/failed: {type(exc).__name__}; using approximate numpy fallback")
     hop = 256
     n_fft = 1024
     n = 1 + (len(x) - n_fft) // hop
     if n < 8:
         return None, [], "too_short"
-    # chunked STFT: constant memory for long songs
-    chunks, last, win = [], None, np.hanning(n_fft)
-    for j in range(0, n, 1024):
-        idx = np.arange(n_fft)[None, :] + hop * np.arange(j, min(j + 1024, n))[:, None]
-        mag = np.log1p(np.abs(np.fft.rfft(x[idx] * win, axis=1)))
-        if last is not None:
-            mag = np.vstack([last, mag])
-        chunks.append(np.maximum(0.0, np.diff(mag, axis=0)).sum(axis=1))
-        last = mag[-1:]
-    flux = np.concatenate(chunks)
+    chunks=[]; last=None
+    for j in range(0,n,1024):
+        idx=np.arange(n_fft)[None,:]+hop*np.arange(j,min(j+1024,n))[:,None]
+        mag=np.log1p(np.abs(np.fft.rfft(x[idx]*np.hanning(n_fft),axis=1)))
+        if last is not None: mag=np.vstack([last,mag])
+        chunks.append(np.maximum(0.,np.diff(mag,axis=0)).sum(axis=1)); last=mag[-1:]
+    flux=np.concatenate(chunks)
     flux = flux - np.convolve(flux, np.ones(16) / 16, mode="same")
     flux = np.maximum(flux, 0)
     fps = sr / hop
-    if not np.any(flux > 1e-7):
-        return None, [], "no_detectable_onsets"
-    ac = np.fft.irfft(np.abs(np.fft.rfft(flux, n=2 * len(flux))) ** 2)[:len(flux)]  # O(n log n)
+    if not np.any(flux>1e-7): return None, [], "no_detectable_onsets"
+    ac=np.fft.irfft(abs(np.fft.rfft(flux,n=2*len(flux)))**2)[:len(flux)]
     lo, hi = int(fps * 60 / 200), int(fps * 60 / 60)
     if hi >= len(ac):
         return None, [], "too_short"
@@ -95,7 +91,7 @@ def best_short_window(energy, duration, beats, short_len):
     short_len = float(min(max(45.0, short_len), 60.0, duration))
     steps = int(round(short_len / HOP))
     if len(energy) <= steps:
-        return {"start": 0.0, "end": round(min(duration, short_len), 2)}
+        return {"start": 0.0, "end": round(min(duration,short_len), 2)}
     csum = np.concatenate([[0.0], np.cumsum(energy)])
     scores = (csum[steps:] - csum[:-steps]) / steps
     start = float(np.argmax(scores)) * HOP
@@ -162,9 +158,7 @@ def clean_words(segments, vocal_energy, vocal_floor):
             norm = w["w"].strip(".,!?;:\"'").lower()
             run = run + 1 if norm == run_word else 1
             run_word = norm
-            # repeated words are normal in songs ("yeah yeah yeah yeah"): only drop a long
-            # repeat run where the vocal stem is weak, i.e. a likely hallucination loop
-            if e < vocal_floor or (run > 3 and e < vocal_floor * 2) or (w["p"] < 0.4 and e < vocal_floor * 2):
+            if e < vocal_floor or (w["p"] < 0.4 and e < vocal_floor * 2):
                 removed += 1
                 continue
             kept.append(w)
@@ -194,13 +188,10 @@ def transcribe(path, lang, model_name, vocals):
                        "p": round(w.probability, 3)} for w in (seg.words or [])],
         })
     ve = frame_rms(load_mono(src), SR, HOP)
-    # energy gating is only meaningful on a vocal stem; on a full mix quiet sung words
-    # could be mistaken for silence, so without --vocals only segment-level checks apply
-    floor = float(np.percentile(ve, 20)) * 1.8 + 1e-4 if vocals else 0.0
-    cleaned, removed = clean_words(raw, ve, floor)
+    floor = float(np.percentile(ve, 20)) * 1.8 + 1e-4
+    cleaned, removed = clean_words(raw, ve, floor) if vocals else (raw,0)
     print(f"Whisper ({model_name}): {sum(len(s['words']) for s in cleaned)} words kept, {removed} removed as hallucination")
-    if not vocals:
-        print("No --vocals stem: energy-based hallucination filter was off. Prefer a Demucs vocal stem.")
+    print("ASR candidate only: independently verify official lyrics and vocal intervals before captions")
     return cleaned
 
 

@@ -48,9 +48,10 @@ for environments with short sessions. When all parts exist they are joined lossl
 and the full song is laid under them once, so there are no audio seams.
 """
 
-import hashlib
 import json
+import hashlib
 import math
+from pathlib import Path
 import os
 import subprocess
 import sys
@@ -64,30 +65,31 @@ FORMATS = {  # (hd size, full size, safe zone fractions top, bottom, left, right
     "16x9": ((1280, 720), (1920, 1080), (0.05, 0.05, 0.05, 0.05)),
     "4x5": ((720, 900), (1080, 1350), (0.081, 0.081, 0.05, 0.05)),
     "1x1": ((720, 720), (1080, 1080), (0.06, 0.06, 0.06, 0.06)),
-    "2x3": ((720, 1080), (1080, 1620), (0.08, 0.12, 0.06, 0.06)),
-    "3x4": ((720, 960), (1080, 1440), (0.08, 0.12, 0.06, 0.06)),
-    "21x9": ((1680, 720), (2520, 1080), (0.05, 0.05, 0.05, 0.05)),
 }
-
+FORMATS.update({
+    "2x3": ((720,1080),(1080,1620),(.08,.12,.06,.06)),
+    "3x4": ((720,960),(1080,1440),(.08,.12,.06,.06)),
+    "21x9": ((1680,720),(2520,1080),(.05,.05,.05,.05)),
+})
+PROFILES = json.loads((Path(__file__).resolve().parent.parent / "profiles.json").read_text())["profiles"]
 
 def digest(path):
-    h = hashlib.sha256()
-    with open(path, "rb") as f:
-        for block in iter(lambda: f.read(1 << 20), b""):
-            h.update(block)
+    h=hashlib.sha256()
+    with open(path,'rb') as f:
+        for block in iter(lambda:f.read(1024*1024),b''): h.update(block)
     return h.hexdigest()
+
 INTENSE = {"psytrance_rock", "pop_club"}
 VIZ = {"psytrance_rock", "pop_club", "chill_acoustic"}
 LIMIT_MB = 100.0  # overridden per config by "max_mb" (e.g. 16 for WhatsApp)
 MAX_MB = 95.0
 FONT_CANDIDATES = [
-    "/usr/share/fonts/truetype/heebo/Heebo-Bold.ttf",
-    "/usr/share/fonts/truetype/rubik/Rubik-Bold.ttf",
-    "/usr/share/fonts/truetype/assistant/Assistant-Bold.ttf",
-    # DejaVu covers Hebrew + Latin; it must precede Hebrew-only fonts, or English
-    # captions render as tofu boxes when Heebo/Rubik/Assistant are not installed.
     "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf",
+    "/usr/share/fonts/truetype/liberation/LiberationSans-Bold.ttf",
+    "/usr/share/fonts/truetype/freefont/FreeSansBold.ttf",
+    "/usr/share/fonts/truetype/noto/NotoSans-Bold.ttf",
     "/usr/share/fonts/truetype/noto/NotoSansHebrew-Bold.ttf",
+    "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf",
 ]
 
 
@@ -100,9 +102,8 @@ def load_audio_features(path, fps, sr=22050):
     raw = subprocess.run(["ffmpeg", "-v", "error", "-i", path, "-ac", "1", "-ar", str(sr),
                           "-f", "f32le", "-"], check=True, capture_output=True).stdout
     x = np.frombuffer(raw, dtype=np.float32)
-    if not len(x):
-        die(f"no audio decoded from {path}")
     duration = len(x) / sr
+    if not len(x): die("empty audio")
     n = max(1, int(np.ceil(duration * fps)))
     spf, fft = sr / fps, 1024
     win = np.hanning(fft).astype(np.float32)
@@ -122,7 +123,7 @@ def load_audio_features(path, fps, sr=22050):
         spec[i] = [mag[b].mean() for b in bands]
     rms_n = np.clip(rms / (np.percentile(rms, 98) + 1e-6), 0, 1.2)
     bass_n = np.clip(bass / (np.percentile(bass, 97) + 1e-6), 0, 1.3)
-    punch = np.clip((bass_n - np.convolve(bass_n, np.ones(min(5, n)) / min(5, n), mode="same") * 0.72) * 2.4, 0, 1)
+    punch = np.clip((bass_n - np.convolve(bass_n, np.ones(min(5,n)) / min(5,n), mode="same") * 0.72) * 2.4, 0, 1)
     spec_n = np.clip(spec / (np.percentile(spec, 98, axis=0, keepdims=True) + 1e-6), 0, 1)
     for i in range(1, n):
         spec_n[i] = np.maximum(spec_n[i], spec_n[i - 1] * 0.76)
@@ -146,8 +147,7 @@ def normalize_clip(name, d):
     src_dur = nfr / fps
     d["src_fps"] = fps
     d["t1"] = src_dur if d["t1"] is None else min(float(d["t1"]), src_dur)
-    if nfr <= 0 or not (0 <= float(d["t0"]) < d["t1"] <= src_dur + 1e-6):
-        die(f"clip '{name}': invalid source interval {d['t0']}-{d['t1']} (file is {src_dur:.2f}s)")
+    if not (0 <= float(d["t0"]) < d["t1"] <= src_dur) or nfr <= 0: die(f"invalid source interval: {name}")
     d["sha256"] = digest(d["path"])
     d["avail"] = d["t1"] - float(d["t0"])
     return d
@@ -171,11 +171,7 @@ class StreamingClip:
         while self.pos < idx:
             ok, f = self.cap.read()
             if not ok:
-                # containers often over-report frame count by a frame or two: tolerate that,
-                # but never silently freeze on a real early end of the source
-                if idx - self.pos > 2 or self.frame is None:
-                    die(f"unexpected end of source {self.d['path']} at frame {self.pos} (needed {idx})")
-                break
+                die(f"unexpected end of source: {self.d['path']}")
             self.pos += 1
             self.frame = f
         if self.frame is None:
@@ -194,12 +190,10 @@ def cover_crop(frm, W, H, d, progress):
     if fx is None:  # gentle pan across wide sources, centered otherwise
         fx = 0.42 + 0.16 * progress if d.get("pan", True) and fw / fh > W / H + 0.08 else 0.5
     fy = d.get("focus_y", 0.45)
-    keys = d.get("focus_keyframes")  # [{"progress":0,"x":0.3,"y":0.4}, ...]: a guided pan/tilt
+    keys=d.get('focus_keyframes',[])
     if keys:
-        pts = sorted(keys, key=lambda k: k["progress"])
-        xs = [k["progress"] for k in pts]
-        fx = float(np.interp(progress, xs, [k["x"] for k in pts]))
-        fy = float(np.interp(progress, xs, [k["y"] for k in pts]))
+        pts=sorted(keys,key=lambda k:k['progress']); xx=[k['progress'] for k in pts]
+        fx=float(np.interp(progress,xx,[k['x'] for k in pts])); fy=float(np.interp(progress,xx,[k['y'] for k in pts]))
     x0 = int(round(np.clip(fx * fw - cw / 2, 0, fw - cw)))
     y0 = int(round(np.clip(fy * fh - ch / 2, 0, fh - ch)))
     return cv2.resize(frm[y0:y0 + ch, x0:x0 + cw], (W, H), interpolation=cv2.INTER_AREA)
@@ -218,39 +212,17 @@ def normalize_timeline(tl):
 
 
 def validate(timeline, clips, duration):
-    if not timeline:
-        die("empty timeline")
-    problems, seen_names, seen_hash, prev_end = [], {}, {}, 0.0
-    for i, (s, e, name, speed, *_rest) in enumerate(timeline):
-        if name not in clips:
-            problems.append(f"segment {i}: unknown clip '{name}'")
-            continue
-        h = clips[name]["sha256"]
-        if name in seen_names:
-            problems.append(f"segment {i}: clip '{name}' already used in segment {seen_names[name]}")
-        elif h in seen_hash:
-            problems.append(f"segment {i}: clip '{name}' is the same file as '{seen_hash[h]}' (identical content)")
-        seen_names.setdefault(name, i)
-        seen_hash.setdefault(h, name)
-        try:
-            ok = all(math.isfinite(float(v)) for v in (s, e, speed)) and 0 <= s < e and speed > 0
-        except (TypeError, ValueError):
-            ok = False
-        if not ok:
-            problems.append(f"segment {i}: invalid start/end/speed {s}/{e}/{speed}")
-            continue
-        need = (e - s) * speed
-        avail = clips[name]["avail"]
-        if need > avail + 1.0 / clips[name]["src_fps"]:
-            problems.append(f"segment {i} ({s:.2f}-{e:.2f}s): needs {need:.2f}s of '{name}' "
-                            f"but clip has {avail:.2f}s -> would loop/freeze. Shorten, slow, or use a new clip.")
-        if abs(s - prev_end) > 0.01:
-            problems.append(f"segment {i}: gap/overlap at {s:.2f}s (previous ends {prev_end:.2f}s)")
-        prev_end = e
-    if prev_end < duration - 0.035:
-        problems.append(f"timeline ends at {prev_end:.2f}s but audio is {duration:.2f}s")
-    if problems:
-        die("\n  " + "\n  ".join(problems))
+    if not timeline: die("empty timeline")
+    ids=set(); hashes=set(); previous=0.0
+    for i,(start,end,name,speed,*rest) in enumerate(timeline):
+        if name not in clips: die(f"unknown clip {name}")
+        if name in ids or clips[name]['sha256'] in hashes: die(f"duplicate clip content: {name}")
+        ids.add(name); hashes.add(clips[name]['sha256'])
+        if not all(math.isfinite(float(v)) for v in (start,end,speed)) or not (0<=start<end and speed>0): die("invalid timeline interval/speed")
+        if abs(start-previous)>.002: die(f"gap/overlap at {start}")
+        if (end-start)*speed>clips[name]['avail']+.002: die(f"insufficient source duration: {name}")
+        previous=end
+    if abs(previous-duration)>.035: die(f"timeline/audio duration mismatch: {previous} vs {duration}")
 
 
 # ---------------------------------------------------------------- captions
@@ -429,12 +401,12 @@ def video_kbps(duration, W, audio_kbps=192, target_mb=None, floor=250):
     a lower bitrate instead of an oversize file. Length is never cut."""
     target_mb = MAX_MB if target_mb is None else target_mb
     cap = 9000 if W >= 1000 else 4500
-    budget = target_mb * 8 * 1000 * 1000 / max(duration, 1) / 1000 - audio_kbps - 30  # decimal MB, as platforms count
+    budget = target_mb * 8 * 1000 * 1000 / max(duration, 1) / 1000 - audio_kbps - 30
     return int(max(floor, min(cap, budget)))
 
 
 def size_mb(path):
-    return os.path.getsize(path) / 1e6
+    return os.path.getsize(path) / 1000000
 
 
 def two_pass(src, dst, kbps, audio_kbps, scale=None):
@@ -455,29 +427,14 @@ def ensure_under_limit(path, W, H, fmt):
     if size_mb(path) < LIMIT_MB:
         return "none"
     dur = float(probe(path)["format"]["duration"])
-    hd = FORMATS[fmt][0]
-    steps = [("2-pass exact bitrate", 192, None, LIMIT_MB * 0.92),
-             ("2-pass + audio 128k", 128, None, LIMIT_MB * 0.92),
-             ("2-pass + 720-class resolution", 128, hd if (W, H) != hd else None, LIMIT_MB * 0.90)]
     tmp = path + ".tmp.mp4"
-    for name, akb, scale, target in steps:
-        w = scale[0] if scale else W
-        two_pass(path, tmp, video_kbps(dur, w, akb, target), akb, scale)
-        if size_mb(tmp) < LIMIT_MB:
-            os.replace(tmp, path)
-            print(f"SIZE GUARD: {os.path.basename(path)} fixed with '{name}' -> {size_mb(path):.1f}MB")
-            return name
-    # last resort: keep shrinking the target at 720-class until it fits (length untouched)
-    hd_scale = hd if (W, H) != hd else None
-    for target in (0.80, 0.70, 0.60, 0.50):
-        two_pass(path, tmp, video_kbps(dur, hd[0], 64, LIMIT_MB * target, floor=60), 64, hd_scale)
-        hd_scale = None if (W, H) == hd else hd_scale
-        if size_mb(tmp) < LIMIT_MB:
-            os.replace(tmp, path)
-            print(f"SIZE GUARD: {os.path.basename(path)} fixed with 'iterative 720-class' -> {size_mb(path):.1f}MB")
-            return "2-pass + 720-class resolution (iterative)"
-    os.replace(tmp, path)
-    return "failed"
+    for target,akb in ((.92,192),(.85,128),(.72,96),(.55,64)):
+        two_pass(path,tmp,video_kbps(dur,W,akb,LIMIT_MB*target,floor=60),akb)
+        if size_mb(tmp)<LIMIT_MB:
+            os.replace(tmp,path)
+            return "2-pass (same geometry)"
+    if os.path.exists(tmp): os.remove(tmp)
+    die("size cap impossible with current geometry/quality; retain source and choose an explicit alternative profile")
 
 
 def probe(path):
@@ -489,12 +446,10 @@ def probe(path):
 
 def qa(path, W, H, fmt):
     step = ensure_under_limit(path, W, H, fmt)
-    if step.startswith("2-pass + 720"):
-        W, H = FORMATS[fmt][0]
     p = probe(path)
     v = next(s for s in p["streams"] if "width" in s)
     codecs = {s["codec_name"] for s in p["streams"]}
-    mb = int(p["format"]["size"]) / 1e6
+    mb = int(p["format"]["size"]) / 1000000
     ok = v["width"] == W and v["height"] == H and {"h264", "aac"} <= codecs and mb < LIMIT_MB
     print(f"QA {os.path.basename(path)}: {v['width']}x{v['height']} {sorted(codecs)} "
           f"{float(p['format']['duration']):.2f}s {mb:.1f}MB -> {'PASS' if ok else 'FAIL'}")
@@ -503,17 +458,15 @@ def qa(path, W, H, fmt):
 
 
 def export_short(full, short, start, end, W, fps):
-    total = float(probe(full)["format"]["duration"])
-    if not 0 <= start < end <= total + 0.035:
-        die(f"short window {start}-{end}s is outside the full video ({total:.2f}s)")
-    dur = end - start  # exactly the requested window
-    fade_in, tail = min(0.5, dur / 4), min(1.8, dur / 4)
-    fo = dur - tail
+    total=float(probe(full)["format"]["duration"])
+    if not 0<=start<end<=total+.035: die("invalid short window")
+    dur=end-start
+    fade=min(.5,dur/4); tail=min(1.8,dur/4); fo=dur-tail
     kb = video_kbps(dur, W)
     os.makedirs(os.path.dirname(short) or ".", exist_ok=True)
     subprocess.run(["ffmpeg", "-y", "-v", "error", "-ss", f"{start:.3f}", "-i", full, "-t", f"{dur:.3f}",
-                    "-vf", f"fade=t=in:st=0:d={fade_in:.3f},fade=t=out:st={fo:.3f}:d={tail:.3f}",
-                    "-af", f"afade=t=in:st=0:d={fade_in:.3f},afade=t=out:st={fo:.3f}:d={tail:.3f}",
+                    "-vf", f"fade=t=in:st=0:d={fade:.3f},fade=t=out:st={fo:.3f}:d={tail:.3f}",
+                    "-af", f"afade=t=in:st=0:d={fade:.3f},afade=t=out:st={fo:.3f}:d={tail:.3f}",
                     "-c:v", "libx264", "-preset", "veryfast", "-crf", "20", "-maxrate", f"{kb}k",
                     "-bufsize", f"{2 * kb}k", "-pix_fmt", "yuv420p", "-r", str(fps),
                     "-c:a", "aac", "-b:a", "192k", "-movflags", "+faststart", short], check=True)
@@ -549,21 +502,31 @@ def main():
         die(f"unknown format {fmt}; use one of {list(FORMATS)}")
     hd, full, safe = FORMATS[fmt]
     W, H = full if cfg.get("quality", "full") == "full" else hd
-    W, H = int(cfg.get("width", W)), int(cfg.get("height", H))  # explicit size override
-    FPS = int(cfg.get("fps", 30))
-    if min(W, H, FPS) <= 0 or W % 2 or H % 2 or FPS > 120 or LIMIT_MB <= 0:
-        die(f"invalid size/fps/limit: {W}x{H} @ {FPS}fps, {LIMIT_MB}MB (sizes must be even)")
-    safe = tuple(cfg.get("safe_zone", safe))  # (top, bottom, left, right) fractions
-    if len(safe) != 4 or min(safe) < 0 or safe[0] + safe[1] >= 0.9 or safe[2] + safe[3] >= 0.9:
-        die(f"invalid safe_zone {safe}")
+    selected=PROFILES.get(cfg.get("profile")) if cfg.get("profile") else None
+    if cfg.get("profile") and not selected: die("unknown profile")
+    if selected:
+        W,H=selected['width'],selected['height']
+        LIMIT_MB=float(cfg.get('max_mb', selected['max_bytes']/1e6)); MAX_MB=LIMIT_MB*.95
+    W,H=int(cfg.get('width',W)),int(cfg.get('height',H))
+    FPS = int(cfg.get("fps", selected['fps'] if selected else 24))
+    if min(W,H,FPS,LIMIT_MB)<=0 or W%2 or H%2 or FPS>120: die("invalid profile settings")
+    if W/H<.65: safe=FORMATS['9x16'][2]
+    elif W/H>1.3: safe=FORMATS['16x9'][2]
+    elif W/H<.95: safe=FORMATS['4x5'][2]
+    else: safe=FORMATS['1x1'][2]
+    safe=tuple(cfg.get('safe_zone',safe))
+    if len(safe)!=4 or min(safe)<0 or safe[0]+safe[1]>=.9 or safe[2]+safe[3]>=.9: die("invalid safe zone")
     prof = cfg.get("fx_profile", "cinematic")
     audio = cfg.get("audio") or cfg.get("audio_aac") or cfg.get("audio_wav")
 
+    if not audio: die("provide master audio or an explicitly prepared silent track")
     duration, n_frames, rms, punch, spec = load_audio_features(audio, FPS)
     clips = {k: normalize_clip(k, v) for k, v in cfg["clips"].items()}
     timeline = normalize_timeline(cfg["timeline"])
     validate(timeline, clips, duration)
     lyrics = normalize_lyrics(cfg.get("lyrics", []))
+    if lyrics and not cfg.get('captions_verified',False): die("captions must be verified against source first")
+    if lyrics and any(is_rtl(w['w']) for line in lyrics for w in line['words']) and not features.check('raqm'): die("RTL requires Pillow RAQM")
     captions = CaptionRenderer(pick_font(cfg), W, H, safe) if lyrics else None
 
     out_full = cfg["out_full_mp4"]
@@ -571,37 +534,27 @@ def main():
     os.makedirs(parts_dir, exist_ok=True)
     state_path = os.path.join(parts_dir, "state.json")
     part_frames = int(float(cfg.get("part_seconds", 30)) * FPS)
+    if part_frames<1: die("invalid part_seconds")
     n_parts = (n_frames + part_frames - 1) // part_frames
-    # a part is reused only if everything that shapes its pixels is unchanged
     sig = {"format": fmt, "W": W, "H": H, "fps": FPS, "n_frames": n_frames, "part_frames": part_frames,
-           "timeline": timeline, "clips": {k: v["sha256"] for k, v in clips.items()},
-           "audio_sha256": digest(audio), "renderer_sha256": digest(__file__),
-           "lyrics": lyrics, "fx": prof, "safe": list(safe), "font": cfg.get("font"),
-           "fades": [cfg.get("fade_in"), cfg.get("fade_out")]}
+           "timeline": timeline, "clips": clips, "config": cfg, "audio_sha256": digest(audio), "renderer_sha256": digest(__file__), "font_sha256": digest(pick_font(cfg)) if lyrics else None}
     state = json.load(open(state_path)) if os.path.exists(state_path) else {}
-    if state.get("sig") != sig:  # something changed: earlier parts are not valid, start fresh
-        if state:
-            print("Inputs or settings changed since the last run: re-rendering all parts.")
-        state = {"sig": sig, "zones": {}, "done": [], "part_hashes": {}}
+    if state and state.get('sig')!=sig: die("checkpoint differs: use a new parts_dir and output revision; prior state preserved")
+    if not state: state = {"sig": sig, "zones": {}, "done": []}
     zones = {int(k): v for k, v in state["zones"].items()}
     kb = video_kbps(duration, W)
 
-    def save_state():  # atomic: an interrupted session never leaves a half-written state file
+    def save_state():
         state["zones"] = {str(k): v for k, v in zones.items()}
-        with open(state_path + ".tmp", "w") as fh:
-            json.dump(state, fh)
-        os.replace(state_path + ".tmp", state_path)
+        with open(state_path+".tmp","w") as f: json.dump(state,f)
+        os.replace(state_path+".tmp",state_path)
 
-    fade_in = min(float(cfg.get("fade_in", 0.6)), duration / 4)
-    fade_out = min(float(cfg.get("fade_out", 2.0)), duration / 4)
-    min_flash_gap = 1.0 / 3  # photosensitivity guideline: at most 3 flashes per second
-
+    save_state()
     new_parts = 0
     for pi in range(n_parts):
         f0, f1 = pi * part_frames, min(n_frames, (pi + 1) * part_frames)
         ppath = os.path.join(parts_dir, f"part_{pi:04d}.mp4")
-        if pi in state["done"] and part_ok(ppath, f1 - f0, W, H) \
-                and state.get("part_hashes", {}).get(str(pi)) == digest(ppath):
+        if pi in state["done"] and part_ok(ppath, f1 - f0, W, H) and state.get("part_hashes",{}).get(str(pi))==digest(ppath):
             continue
         if args.max_parts and new_parts >= args.max_parts:
             save_state()
@@ -612,7 +565,7 @@ def main():
                                  "-preset", "veryfast", "-crf", "20", "-maxrate", f"{kb}k",
                                  "-bufsize", f"{2 * kb}k", "-pix_fmt", "yuv420p", "-vf", "setsar=1", "-g", str(FPS * 2),
                                  "-an", ppath], stdin=subprocess.PIPE)
-        seg_i, reader, lyr_i, last_flash = -1, None, 0, -1e9
+        seg_i, reader, lyr_i = -1, None, 0
         for f in range(f0, f1):
             t = f / FPS
             while seg_i + 1 < len(timeline) and t >= timeline[seg_i + 1][0] - 1e-6:
@@ -638,9 +591,7 @@ def main():
                     frame = rgb_split(frame, min(16, int(round(10 * p + 12 * imp))))
                 if fx == "glitch" and (p > 0.55 or imp > 0.3):
                     frame = glitch(frame, max(p, imp), f)
-                if fx == "strobe" and (imp > 0.35 or p > 0.74) and t - last_flash >= min_flash_gap:
-                    frame = cv2.add(frame, np.full_like(frame, int(48 * max(imp, p - 0.38))))
-                    last_flash = t  # rate-limited: never more than 3 flashes a second
+                # Flash/strobe brightness deliberately disabled; use non-flashing motion instead.
             else:
                 frame = zoom(frame, 1.0 + 0.025 * (seg_t / max(0.1, e - s)))
             if prof in VIZ:
@@ -652,17 +603,17 @@ def main():
                 if lyr_i not in zones:  # stored in state so a line crossing a part keeps its place
                     zones[lyr_i] = captions.zone_y(frame, captions._layout(lyr_i, L))
                 captions.draw(frame, lyr_i, L, t, zones[lyr_i])
-            if fade_in > 0 and t < fade_in:
-                frame = (frame.astype(np.float32) * (t / fade_in)).astype(np.uint8)
-            elif fade_out > 0 and t > duration - fade_out:
-                frame = (frame.astype(np.float32) * max(0.0, (duration - t) / fade_out)).astype(np.uint8)
+            fade_in=min(float(cfg.get('fade_in',.3)),duration/4)
+            fade_out=min(float(cfg.get('fade_out',.5)),duration/4)
+            if fade_in>0 and t<fade_in: frame=(frame.astype(np.float32)*(t/fade_in)).astype(np.uint8)
+            elif fade_out>0 and t>duration-fade_out: frame=(frame.astype(np.float32)*max(0.,(duration-t)/fade_out)).astype(np.uint8)
             proc.stdin.write(frame.tobytes())
         if reader:
             reader.close()
         proc.stdin.close()
         if proc.wait() != 0 or not part_ok(ppath, f1 - f0, W, H):
             die(f"part {pi} failed to encode")
-        state.setdefault("part_hashes", {})[str(pi)] = digest(ppath)
+        state.setdefault("part_hashes",{})[str(pi)]=digest(ppath)
         state["done"] = sorted(set(state["done"]) | {pi})
         save_state()
         new_parts += 1
@@ -670,30 +621,46 @@ def main():
 
     # join: concat video parts losslessly, lay the full song under it once (no seams in audio)
     lst = os.path.join(parts_dir, "list.txt")
+    if "'" in os.path.abspath(parts_dir) or "\n" in parts_dir: die("unsafe concat directory name")
     with open(lst, "w") as fh:
         for pi in range(n_parts):
-            safe_path = os.path.abspath(os.path.join(parts_dir, f"part_{pi:04d}.mp4")).replace("'", "'\\''")
-            fh.write(f"file '{safe_path}'\n")
+            fh.write(f"file '{os.path.abspath(os.path.join(parts_dir, f'part_{pi:04d}.mp4'))}'\n")
     os.makedirs(os.path.dirname(out_full) or ".", exist_ok=True)
-    pending = out_full + ".pending.mp4"  # build and check aside, then swap in atomically
-    subprocess.run(["ffmpeg", "-y", "-v", "error", "-f", "concat", "-safe", "0", "-i", lst, "-i", audio,
-                    "-map", "0:v:0", "-map", "1:a:0", "-c:v", "copy", "-c:a", "aac", "-b:a", "192k",
-                    "-movflags", "+faststart", "-shortest", "-f", "mp4", pending], check=True)
-    print(f"JOINED {n_parts} parts")
-    qa(pending, W, H, fmt)
-    os.replace(pending, out_full)
-    print(f"DELIVERED {out_full}")
+    if os.path.exists(out_full):
+        if state.get('full_sha256')!=digest(out_full): die("unrecognized output exists: choose new revision")
+    else:
+        pending=out_full+'.pending.mp4'
+        subprocess.run(["ffmpeg", "-y", "-v", "error", "-f", "concat", "-safe", "0", "-i", lst, "-i", audio,
+                        "-map", "0:v:0", "-map", "1:a:0", "-c:v", "copy", "-c:a", "aac", "-b:a", "192k",
+                        "-movflags", "+faststart", "-shortest", pending], check=True)
+        qa(pending,W,H,fmt)
+        os.replace(pending,out_full)
+        state['full_sha256']=digest(out_full); save_state()
+    qa_timeline=[{'asset_id':name,'path':clips[name]['path'],'source_start':clips[name]['t0'],'source_end':clips[name]['t0']+(end-start)*speed,'output_start':start,'output_end':end} for start,end,name,speed,*_ in timeline]
+    def full_gate(path,expected,rows):
+        tl=path+'.timeline.json'; Path(tl).write_text(json.dumps(rows,indent=2))
+        subprocess.run([sys.executable,str(Path(__file__).with_name('verify_delivery.py')),path,'--duration',str(expected),'--timeline',tl,'--width',str(W),'--height',str(H),'--fps',str(FPS),'--max-bytes',str(int(LIMIT_MB*1e6))],check=True)
+    full_gate(out_full,duration,qa_timeline)
 
     if cfg.get("out_short_mp4") and cfg.get("short_window"):
         sw = cfg["short_window"]
-        pending = cfg["out_short_mp4"] + ".pending.mp4"
-        export_short(out_full, pending, sw["start"], sw["end"], W, FPS)
-        qa(pending, W, H, fmt)
-        os.replace(pending, cfg["out_short_mp4"])
-        print(f"DELIVERED {cfg['out_short_mp4']}")
-    if not cfg.get("keep_parts", False):
-        import shutil
-        shutil.rmtree(parts_dir, ignore_errors=True)
+        short=cfg['out_short_mp4']
+        if os.path.exists(short):
+            if state.get('short_sha256')!=digest(short): die("unrecognized short output: choose new revision")
+        else:
+            pending=short+'.pending.mp4'
+            export_short(out_full,pending,sw['start'],sw['end'],W,FPS)
+            qa(pending,W,H,fmt)
+            os.replace(pending,short)
+            state['short_sha256']=digest(short); save_state()
+        rows=[]
+        for row in qa_timeline:
+            lo=max(row['output_start'],sw['start']); hi=min(row['output_end'],sw['end'])
+            if hi>lo:
+                rate=(row['source_end']-row['source_start'])/(row['output_end']-row['output_start'])
+                rows.append(dict(row,source_start=row['source_start']+(lo-row['output_start'])*rate,source_end=row['source_start']+(hi-row['output_start'])*rate,output_start=lo-sw['start'],output_end=hi-sw['start']))
+        full_gate(cfg['out_short_mp4'],sw['end']-sw['start'],rows)
+    # Keep checkpoints by default; never delete a user-specified parts directory automatically.
 
 
 if __name__ == "__main__":
